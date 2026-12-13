@@ -63,6 +63,7 @@ struct workqueue_struct {
 };
 
 static spinlock_t wq_lock;
+static int wq_highpri_priority = 16;    /* Parameters\WorkerPriority (rtw_compat_set_threads); 0: system default */
 struct workqueue_struct *system_wq;
 struct workqueue_struct *system_long_wq;
 struct workqueue_struct *system_unbound_wq;
@@ -107,7 +108,6 @@ struct workqueue_struct *alloc_workqueue (const char *fmt, unsigned int flags, i
 	struct workqueue_struct *wq = kzalloc(sizeof(*wq), GFP_KERNEL);
 	va_list ap;
 
-	(void)flags;
 	(void)max_active;
 	if (!wq)
 		return NULL;
@@ -121,6 +121,8 @@ struct workqueue_struct *alloc_workqueue (const char *fmt, unsigned int flags, i
 		kfree(wq);
 		return NULL;
 	}
+	if ((flags & WQ_HIGHPRI) && READ_ONCE(wq_highpri_priority) > 0)
+		rtwk_thread_set_priority(wq->thread, wq_highpri_priority);
 	return wq;
 }
 
@@ -301,4 +303,9 @@ void rtw_workqueue_exit (void)
 {
 	destroy_workqueue(system_wq);
 	system_wq = system_long_wq = system_unbound_wq = NULL;
+}
+
+void wq_set_highpri_priority (int priority)
+{
+	WRITE_ONCE(wq_highpri_priority, priority);
 }

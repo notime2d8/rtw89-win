@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Meari
 /*
- * rtw89win mac: the station's channel width and VHT capabilities as pure functions (wide.h). No locks, no
+ * rtw89win mac: the station's channel width, VHT and HE capabilities as pure functions (wide.h). No locks, no
  * allocation, no kernel calls: tools-dev\wide-test.c builds this file on the PC as well (RTW_WIDE_HOST).
  */
 #include "wide.h"
@@ -63,10 +63,24 @@ void wide_parse_ie (struct wide_bss *w, u8 id, const u8 *d, u8 len, bool resp)
 		}
 		break;
 	case WIDE_EID_EXT:
-		if (!resp && len >= 1 && d[0] == WIDE_EXT_HE_CAP)
-			w->he_cap = true;
-		if (!resp && len >= 1 && d[0] == WIDE_EXT_HE_OPER)
+		if (len < 1)
+			break;
+		if (d[0] == WIDE_EXT_HE_CAP) {
+			size_t n = wide_he_cap_size(d + 1, (size_t)len - 1);
+
+			/* a malformed one in the response leaves the beacon's */
+			if (!resp || n) {
+				w->he_cap = true;
+				w->he_cap_len = (u8)n;
+				memcpy(w->he_cap_ie, d + 1, n);
+			}
+		} else if (d[0] == WIDE_EXT_HE_OPER && len >= 1 + WIDE_HE_OPER_LEN) {
 			w->he_oper = true;
+			memcpy(w->he_oper_ie, d + 1, WIDE_HE_OPER_LEN);
+		} else if (d[0] == WIDE_EXT_MU_EDCA && len >= 1 + WIDE_MU_EDCA_LEN) {
+			w->mu_edca = true;
+			memcpy(w->mu_edca_ie, d + 1, WIDE_MU_EDCA_LEN);
+		}
 		break;
 	default:
 		break;
@@ -346,6 +360,137 @@ size_t wide_put_vht_cap (u8 *out, u32 cap, u16 rx_map, u16 rx_highest, u16 tx_ma
 	return 2 + WIDE_VHT_CAP_LEN;
 }
 
+/* ---- HE ---- */
+size_t wide_he_cap_size (const u8 *d, size_t len)
+{
+	size_t n = WIDE_HE_MAC_LEN + WIDE_HE_PHY_LEN + 4;
+	const u8 *phy = d + WIDE_HE_MAC_LEN;
+
+	if (len < n)
+		return 0;
+	if (phy[0] & WIDE_HE_PHY0_160)
+		n += 4;
+	if (phy[0] & WIDE_HE_PHY0_80P80)
+		n += 4;
+	if (len < n)
+		return 0;
+	if (phy[6] & WIDE_HE_PHY6_PPE_PRESENT) {
+		unsigned int rus = 0, bits;
+		u8 hdr;
+
+		/* ieee80211_he_ppe_size(): 3 bits NSTS - 1, 4 bits RU index bitmask, then 6 bits per RU and stream */
+		if (len < n + 1)
+			return 0;
+		hdr = d[n];
+		for (unsigned int i = 3; i < 7; i++)
+			rus += (hdr >> i) & 1;
+		bits = 7 + rus * ((hdr & 7u) + 1) * 6;
+		n += (bits + 7) / 8;
+		if (len < n)
+			return 0;
+	}
+	return n;
+}
+
+/* every stream the basic set names: supported in map at that MCS range or better */
+static bool he_map_covers (u16 map, u16 basic)
+{
+	for (int i = 0; i < 8; i++) {
+		u16 need = (basic >> (2 * i)) & 3, have = (map >> (2 * i)) & 3;
+
+		if (need == WIDE_VHT_MCS_NONE)
+			continue;
+		if (have == WIDE_VHT_MCS_NONE || have < need)
+			return false;
+	}
+	return true;
+}
+
+u8 wide_he_check (const struct wide_bss *w, u16 own_rx, u16 own_tx)
+{
+	const u8 *mcs = w->he_cap_ie + WIDE_HE_MAC_LEN + WIDE_HE_PHY_LEN;
+	u16 basic;
+
+	if (!w->he_cap_len || !w->he_oper)
+		return WIDE_WHY_HE_ELEM;
+	basic = get16(w->he_oper_ie + 4);
+	if (!basic)
+		return WIDE_WHY_NONE;           /* seen from some APs: no requirement (mac80211) */
+	if (!he_map_covers(get16(mcs), basic) || !he_map_covers(get16(mcs + 2), basic))
+		return WIDE_WHY_HE_MCS;         /* the AP is not consistent with itself */
+	if (!he_map_covers(own_rx, basic) || !he_map_covers(own_tx, basic))
+		return WIDE_WHY_HE_MCS;
+	return WIDE_WHY_NONE;
+}
+
+size_t wide_put_he_cap (u8 *out, const u8 *own_mac, const u8 *own_phy, u16 rx_mcs_80, u16 tx_mcs_80,
+	const u8 *ap_he_cap)
+{
+	u8 *phy = out + 3 + WIDE_HE_MAC_LEN;
+
+	out[0] = WIDE_EID_EXT;
+	out[1] = 1 + WIDE_HE_MAC_LEN + WIDE_HE_PHY_LEN + 4;
+	out[2] = WIDE_EXT_HE_CAP;
+	memcpy(out + 3, own_mac, WIDE_HE_MAC_LEN);
+	memcpy(phy, own_phy, WIDE_HE_PHY_LEN);
+	phy[0] &= (u8)~(WIDE_HE_PHY0_160 | WIDE_HE_PHY0_80P80);
+	phy[5] &= (u8)~(WIDE_HE_PHY5_NG16_SU | WIDE_HE_PHY5_NG16_MU);
+	phy[6] &= (u8)~WIDE_HE_PHY6_PPE_PRESENT;
+	if (ap_he_cap && !(ap_he_cap[WIDE_HE_MAC_LEN + 4] & WIDE_HE_PHY4_MU_BEAMFORMER))
+		phy[2] &= (u8)~(WIDE_HE_PHY2_UL_MU_FULL | WIDE_HE_PHY2_UL_MU_PARTIAL);
+	put16(phy + WIDE_HE_PHY_LEN, rx_mcs_80);
+	put16(phy + WIDE_HE_PHY_LEN + 2, tx_mcs_80);
+	return 3 + WIDE_HE_MAC_LEN + WIDE_HE_PHY_LEN + 4;
+}
+
+void wide_he_sta (u16 own_rx, u16 own_tx, const u8 *ap, size_t len, struct wide_he *o)
+{
+	size_t n = wide_he_cap_size(ap, len), mcs = WIDE_HE_MAC_LEN + WIDE_HE_PHY_LEN, ppe;
+	u16 peer_rx, peer_tx;
+
+	memset(o, 0, sizeof(*o));
+	o->rx_mcs_80 = o->tx_mcs_80 = 0xffff;
+	if (!n)
+		return;
+	memcpy(o->mac, ap, WIDE_HE_MAC_LEN);
+	memcpy(o->phy, ap + WIDE_HE_MAC_LEN, WIDE_HE_PHY_LEN);
+	peer_rx = get16(ap + mcs);
+	peer_tx = get16(ap + mcs + 2);
+	/* ieee80211_he_mcs_intersection(): what it receives limited by what we send, and the other way round */
+	o->rx_mcs_80 = o->tx_mcs_80 = 0;
+	for (int i = 0; i < 8; i++) {
+		u16 orx = (own_rx >> (2 * i)) & 3, otx = (own_tx >> (2 * i)) & 3;
+		u16 prx = (peer_rx >> (2 * i)) & 3, ptx = (peer_tx >> (2 * i)) & 3;
+
+		if (ptx != WIDE_VHT_MCS_NONE && (orx == WIDE_VHT_MCS_NONE || orx < ptx))
+			ptx = orx;
+		if (prx != WIDE_VHT_MCS_NONE && (otx == WIDE_VHT_MCS_NONE || otx < prx))
+			prx = otx;
+		o->rx_mcs_80 |= (u16)(prx << (2 * i));
+		o->tx_mcs_80 |= (u16)(ptx << (2 * i));
+	}
+	/* the PPE thresholds follow the MCS sets */
+	ppe = mcs + 4 + ((o->phy[0] & WIDE_HE_PHY0_160) ? 4 : 0) + ((o->phy[0] & WIDE_HE_PHY0_80P80) ? 4 : 0);
+	if ((o->phy[6] & WIDE_HE_PHY6_PPE_PRESENT) && n > ppe && n - ppe <= WIDE_HE_PPE_MAX) {
+		o->ppe_len = (u8)(n - ppe);
+		memcpy(o->ppe, ap + ppe, n - ppe);
+	}
+	/* we have no 160/80+80 MHz: the station is not told it has them */
+	o->phy[0] &= (u8)~(WIDE_HE_PHY0_160 | WIDE_HE_PHY0_80P80);
+	o->ok = (o->rx_mcs_80 & 3) != WIDE_VHT_MCS_NONE && (o->tx_mcs_80 & 3) != WIDE_VHT_MCS_NONE;
+}
+
+void wide_he_oper (const u8 *d, struct wide_he_op *o)
+{
+	memset(o, 0, sizeof(*o));
+	o->params = get32(d);
+	o->color = (u8)((o->params & WIDE_HE_OP_COLOR_MASK) >> WIDE_HE_OP_COLOR_SHIFT);
+	o->color_enabled = !(o->params & WIDE_HE_OP_COLOR_DISABLED);
+	o->pe_dur = (u8)(o->params & WIDE_HE_OP_PE_DUR_MASK);
+	o->rts_thr = (u16)((o->params & WIDE_HE_OP_RTS_THR_MASK) >> WIDE_HE_OP_RTS_THR_SHIFT);
+	o->basic_mcs = get16(d + 4);
+}
+
 const char *wide_why_str (u8 why)
 {
 	switch (why) {
@@ -365,6 +510,18 @@ const char *wide_why_str (u8 why)
 		return "the GO's channel context";
 	case WIDE_WHY_VHT_MCS:
 		return "VHT MCS map empty";
+	case WIDE_WHY_HE_SETTING:
+		return "Parameters\\He";
+	case WIDE_WHY_HE_OS:
+		return "HE not allowed (OS or band)";
+	case WIDE_WHY_HE_ELEM:
+		return "HE Capabilities or HE Operation missing or malformed";
+	case WIDE_WHY_HE_MCS:
+		return "basic HE-MCS set not supported";
+	case WIDE_WHY_HE_WMM:
+		return "no WMM";
+	case WIDE_WHY_HE_MODE:
+		return "not a VHT connection at the BSS's width";
 	default:
 		return "";
 	}
@@ -372,5 +529,5 @@ const char *wide_why_str (u8 why)
 
 const char *wide_mode_str (u8 mode)
 {
-	return mode == WIDE_MODE_VHT ? "VHT" : mode == WIDE_MODE_HT ? "HT" : "legacy";
+	return mode == WIDE_MODE_HE ? "HE" : mode == WIDE_MODE_VHT ? "VHT" : mode == WIDE_MODE_HT ? "HT" : "legacy";
 }

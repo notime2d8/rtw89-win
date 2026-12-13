@@ -182,8 +182,11 @@ int pci_alloc_irq_vectors (struct pci_dev *p, unsigned int min, unsigned int max
 static void irq_thread (struct work_struct *w)
 {
 	(void)w;
-	if (irq.thread_fn)
+	if (irq.thread_fn) {
+		napi_inline_begin();
 		irq.thread_fn((int)irq.irq, irq.dev_id);
+		napi_inline_end();
+	}
 }
 
 int request_threaded_irq (unsigned int nr, irq_handler_t handler, irq_handler_t thread_fn, unsigned long flags,

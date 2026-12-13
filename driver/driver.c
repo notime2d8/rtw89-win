@@ -110,6 +110,13 @@ typedef enum {
 
 DECLARE_CONST_UNICODE_STRING (mBootAttemptsName, L"BootAttempts");
 DECLARE_CONST_UNICODE_STRING (mArmRunningName, L"ArmRunning");
+// Vita Pro 0.0.11.7: the guard is opt-in. Parameters\CrashGuard = 1 turns it on; missing or 0 leaves it off. On a
+// handheld every forced power-off (holding the power button, a flat battery) counted as a crash, and two in a row
+// left Wi-Fi off until rtwdiag.ps1 arm; the 0x1A crashes it was added for came from rk3xi2c, not this driver.
+DECLARE_CONST_UNICODE_STRING (mCrashGuardName, L"CrashGuard");
+
+// TRUE when Parameters\CrashGuard = 1 at this start (RtwGuardDecide)
+static BOOLEAN  mGuardOn;
 
 // 1 while this driver's ArmRunning = 1 stands for a session of its own (one device); ended once (RtwGuardEnd)
 static volatile LONG  mGuardRunning;
@@ -212,6 +219,21 @@ RtwGuardDecide (
   if (!NT_SUCCESS (Status)) {
     RtwLog ("mode: diagnostic (Parameters key not opened, 0x%08x: the guard cannot record a session)", Status);
     return RtwModeDiag;
+  }
+
+  mGuardOn = (RtwRegGet (Key, &mCrashGuardName) != 0);
+  if (!mGuardOn) {
+    // guard off: no session is recorded, and counters left from an earlier start (or a tripped guard) are cleared
+    if ((RtwRegGet (Key, &mBootAttemptsName) != 0) || (RtwRegGet (Key, &mArmRunningName) != 0)) {
+      RtwLog ("guard: off (Parameters\\CrashGuard = 0); clearing BootAttempts %u, ArmRunning %u",
+              RtwRegGet (Key, &mBootAttemptsName), RtwRegGet (Key, &mArmRunningName));
+      (VOID)WdfRegistryAssignULong (Key, &mBootAttemptsName, 0);
+      (VOID)WdfRegistryAssignULong (Key, &mArmRunningName, 0);
+    }
+
+    WdfRegistryClose (Key);
+    RtwLog ("mode: WiFiCx (crash guard off; Parameters\\CrashGuard = 1 turns it on)");
+    return RtwModeWifi;
   }
 
   // a tripped guard needs no writable hive to tell; it is recorded in memory (it reaches the disk lazily)
@@ -445,7 +467,7 @@ RtwEvtShutdown (
 {
   UNREFERENCED_PARAMETER (Device);
 
-  if (RtwGuardEnd ("shutdown")) {
+  if (RtwGuardEnd ("shutdown") || !mGuardOn) {
     RtwSaveLog (WdfGetDriver ());
   }
 }

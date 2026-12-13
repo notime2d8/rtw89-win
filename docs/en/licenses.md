@@ -135,7 +135,7 @@ This project uses the materials below only to learn the behavior and the interfa
 <a id="firmware"></a>
 ## Firmware license
 
-This repository does not contain firmware. The driver needs 3 firmware files: `rtw8852b_fw-2.bin`, `rtl8852bu_fw.bin`, and `rtl8852bu_config.bin`. The tested files come from a specified commit of linux-firmware. For the commit ID, the procedure to get the files, and the SHA256 values, see [Firmware files](../../firmware/README.en.md).
+This repository does not contain firmware. The driver needs 3 firmware files: `rtw8852b_fw-2.bin`, `rtl8852bu_fw.bin`, and `rtl8852bu_config.bin`. The tested files come from a specified commit of linux-firmware. For the commit ID, the procedure to get the files, and the SHA256 values, see [Firmware files](../../firmware/README.md).
 
 The firmware license is [`LICENCE.rtlwifi_firmware.txt`](../../firmware/LICENCE.rtlwifi_firmware.txt) (Copyright (c) 2010, Realtek Semiconductor Corporation). This is a summary of its terms (the original English text applies):
 
@@ -160,7 +160,7 @@ This project does not change or disassemble the firmware.
 
 | Item | Description |
 |---|---|
-| Firmware | `rtw8852b_fw-2.bin`, `rtl8852bu_fw.bin`, `rtl8852bu_config.bin`. Get them from linux-firmware (see [Firmware files](../../firmware/README.en.md)). `firmware\SHA256SUMS` and `firmware\rtl_bt\SHA256SUMS` record the tested SHA256 values. |
+| Firmware | `rtw8852b_fw-2.bin`, `rtl8852bu_fw.bin`, `rtl8852bu_config.bin`. Get them from linux-firmware (see [Firmware files](../../firmware/README.md)). `firmware\SHA256SUMS` and `firmware\rtl_bt\SHA256SUMS` record the tested SHA256 values. |
 | WDK and Windows SDK | Get them from Microsoft. `packages.config` lists the necessary NuGet packages and versions. At build time, the driver links the WDK libraries `WificxTLVGenParse.lib`, `libcntpr.lib`, `ksecdd.lib`, and `usbd.lib`. |
 | Visual Studio Build Tools, LLVM | Get them from their publishers. |
 | Compiled driver packages | This project does not supply them. For the build procedure, see [Build](build.md). |

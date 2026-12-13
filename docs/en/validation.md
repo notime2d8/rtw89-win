@@ -239,7 +239,7 @@ In this table, "Version" is the version of the driver that the build made. The b
 
 - You can install the driver only on Windows 11 ARM64 26100 or later. Test-signing mode must be enabled.
 - The driver supports only 2.4 GHz and 5 GHz. The module does not support 6 GHz.
-- 2.4 GHz uses only HT20. The maximum on 5 GHz is VHT80. 160 MHz is not supported. HE is not implemented.
+- 2.4 GHz uses only HT20. The maximum width on 5 GHz is 80 MHz. 160 MHz is not supported. HE (802.11ax) is implemented for the station on 5 GHz from version 0.0.11.6, without TWT; it is not verified on hardware.
 - Supported security types: open (not tested), WPA2-Personal (CCMP), WPA2-Personal with protected management frames, WPA3-SAE (AKM 8, CCMP-128, BIP-CMAC-128).
 - Not supported: WEP, TKIP, GCMP, 802.1X (enterprise networks), OWE, SAE-EXT-KEY, PSK-SHA256 (AKM 6), beacon protection, BIP-GMAC, and BIP-CMAC-256.
 - The driver does not cache PMKSA. Each connection does a full SAE.

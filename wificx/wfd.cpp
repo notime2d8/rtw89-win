@@ -157,7 +157,6 @@ RtwWifiReportWfdCapabilities (
   Caps.GOClientTableSize                   = RTW_AP_MAX_CLIENTS;
   Caps.MaxVendorSpecificExtensionIESize    = RTW_AP_IES_MAX;
   Caps.GOon5GHzBandSupported               = (n5 != 0);
-  Caps.GOon6GHzBandSupported               = FALSE;
   Caps.ScanSSIDListSize                    = 4;       // see above; 1 and 2 are refused; the ports never scan
   Caps.DesiredSSIDListSize                 = 1;
   Caps.PrivacyExemptionListSize            = RTW_EXEMPT_MAX;

@@ -161,6 +161,15 @@ static struct ieee80211_scan_request *scan_req_alloc (struct mac_hw *mh, const s
 			pos = mac_put_ht_cap(pos, &sb->ht_cap);
 		if (band == NL80211_BAND_5GHZ && sb->vht_cap.vht_supported)
 			pos = put_vht_cap(pos, &sb->vht_cap);
+		/* HE Capabilities where the station would use HE: 5 GHz, Parameters\He on (mlme.c mlme_wide) */
+		if (band == NL80211_BAND_5GHZ && sb->vht_cap.vht_supported && rtw_linux_get_he()) {
+			const struct ieee80211_sta_he_cap *he = ieee80211_get_he_iftype_cap(sb, NL80211_IFTYPE_STATION);
+
+			if (he && he->has_he)
+				pos += wide_put_he_cap(pos, he->he_cap_elem.mac_cap_info, he->he_cap_elem.phy_cap_info,
+						       le16_to_cpu(he->he_mcs_nss_supp.rx_mcs_80),
+						       le16_to_cpu(he->he_mcs_nss_supp.tx_mcs_80), NULL);
+		}
 		req->ies.ies[band] = start;
 		req->ies.len[band] = (int)(pos - start);
 	}

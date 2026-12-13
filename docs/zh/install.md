@@ -233,6 +233,8 @@ Wi-Fi 驱动的设置项位于注册表 `HKLM\SYSTEM\CurrentControlSet\Services\
 | `PowerSave` | REG_DWORD | `0` 不省电；`1` 跟随 Windows；`2` 始终省电 | `1` | 省电 |
 | `Pmf` | REG_DWORD | `0` 关闭；`1` 管理帧保护；`2` 管理帧保护和 WPA3-SAE | `0` | 管理帧保护和 WPA3-SAE |
 | `WifiDirect` | REG_DWORD | `0` 关闭；`1` 打开 | `1` | 移动热点 |
+| `WorkerPriority` | REG_DWORD | `1`-`31`；`0` 默认值；其他值为系统默认 (8) | `16` | 中断线程和 NAPI 线程的优先级；设备下次启动时生效 |
+| `NapiInline` | REG_DWORD | `0` NAPI 在独立线程中；其他值在中断线程中 | 中断线程 | NAPI 轮询运行的位置；设备下次启动时生效 |
 
 - `Country`：决定哪些信道可以主动发射，也决定发射功率。未设置时，驱动依次使用已连接接入点宣告的国家码、efuse 中的国家码（ROCK 5T 上的模块没有）、全球通用规则。wireless-regdb 中没有的国家码不生效，驱动日志中会记录该情况。
 - `Bandwidth`：`20`、`40`、`80` 分别对应 HT20、HT40、VHT80。2.4 GHz 和移动热点不受其影响。其它值按 `80` 处理。

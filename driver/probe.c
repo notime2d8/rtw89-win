@@ -24,12 +24,18 @@ static BOOLEAN  mLinuxUp;     // rtw_linux_init done (system work queues and the
  *  Country    REG_SZ, two letters: the regulatory domain to use (wireless-regdb); absent or "00" = none (the
  *             Country element of the connected BSS, else the world rules)
  *  PowerSave  REG_DWORD: 0 never save power, 1 follow the OS (default), 2 always (tests)
- *  Pmf        REG_DWORD: 0 no management frame protection and no WPA3-SAE (the default, also for a value other than
- *             0-2), 1 MFP, 2 MFP and SAE; either needs the crypto self-tests to pass
+ *  Pmf        REG_DWORD: 0 no management frame protection and no WPA3-SAE (also for a value other than 0-2), 1 MFP,
+ *             2 MFP and SAE (the default since Vita Pro 0.0.11.8); either needs the crypto self-tests to pass
  *  WifiDirect REG_DWORD: 0 no Wi-Fi Direct (so no mobile hotspot): no capabilities reported, no ports; 1 on; absent or
  *             another value: RTW_WIFI_DIRECT_DEFAULT
  *  Bandwidth  REG_DWORD: the widest 5 GHz channel of the station, MHz: 20 (HT20 only), 40, 80; absent or another
  *             value: RTW_WIDE_DEFAULT (80). 2.4 GHz and the GO stay at 20 MHz.
+ *  He         REG_DWORD: 0 no 802.11ax (HE): the station connects as 802.11ac at most and no HE is reported to the
+ *             OS; absent or another value: HE with an HE access point on 5 GHz (RTW_HE_DEFAULT)
+ *  WorkerPriority REG_DWORD: the priority of the interrupt and NAPI threads (WQ_HIGHPRI work queues), 1-31; absent
+ *             or 0: 16 (LOW_REALTIME_PRIORITY); another value outside 1-31: the system's default (8)
+ *  NapiInline REG_DWORD: 0 the NAPI poll runs on its own thread; absent or another value: in the interrupt thread
+ * Both take effect at the next start of the device.
  */
 #define RTW_WIFI_DIRECT_DEFAULT  RTW_WFD_ON
 
@@ -43,6 +49,11 @@ RtwApplySettings (
   DECLARE_CONST_UNICODE_STRING (PmfName, L"Pmf");
   DECLARE_CONST_UNICODE_STRING (WifiDirectName, L"WifiDirect");
   DECLARE_CONST_UNICODE_STRING (BandwidthName, L"Bandwidth");
+  DECLARE_CONST_UNICODE_STRING (HeName, L"He");
+  DECLARE_CONST_UNICODE_STRING (WorkerPriorityName, L"WorkerPriority");
+  DECLARE_CONST_UNICODE_STRING (NapiInlineName, L"NapiInline");
+  ULONG           WorkerPriority = 0;
+  ULONG           NapiInline     = 1;
   WCHAR           Buf[8];
   UNICODE_STRING  Str;
   USHORT          Bytes;
@@ -51,6 +62,8 @@ RtwApplySettings (
   ULONG           Pmf;
   ULONG           WifiDirect;
   ULONG           Bandwidth;
+  ULONG           He;
+  BOOLEAN         HeGiven;
   ULONG           n;
   CHAR            Country[3];
   BOOLEAN         Given;
@@ -61,10 +74,12 @@ RtwApplySettings (
   int             Ret;
 
   PowerSave  = RTW_PS_REG_FOLLOW_OS;
-  Pmf        = RTW_PMF_OFF;
+  Pmf        = RTW_PMF_SAE;
   WifiDirect = RTW_WIFI_DIRECT_DEFAULT;
   WfdGiven   = FALSE;
   Bandwidth  = RTW_WIDE_DEFAULT;
+  He         = RTW_HE_DEFAULT;
+  HeGiven    = FALSE;
   BwGiven    = FALSE;
   BwBad      = FALSE;
   Country[0] = '\0';
@@ -75,7 +90,7 @@ RtwApplySettings (
     }
 
     if (!NT_SUCCESS (WdfRegistryQueryULong (Key, &PmfName, &Pmf))) {
-      Pmf = RTW_PMF_OFF;
+      Pmf = RTW_PMF_SAE;
     }
 
     if (NT_SUCCESS (WdfRegistryQueryULong (Key, &WifiDirectName, &WifiDirect)) &&
@@ -94,6 +109,21 @@ RtwApplySettings (
       }
     } else {
       Bandwidth = RTW_WIDE_DEFAULT;
+    }
+
+    if (NT_SUCCESS (WdfRegistryQueryULong (Key, &HeName, &He))) {
+      HeGiven = TRUE;
+      He      = (He != 0);
+    } else {
+      He = RTW_HE_DEFAULT;
+    }
+
+    if (!NT_SUCCESS (WdfRegistryQueryULong (Key, &WorkerPriorityName, &WorkerPriority))) {
+      WorkerPriority = 0;
+    }
+
+    if (!NT_SUCCESS (WdfRegistryQueryULong (Key, &NapiInlineName, &NapiInline))) {
+      NapiInline = 1;
     }
 
     RtlInitEmptyUnicodeString (&Str, Buf, sizeof (Buf));
@@ -125,6 +155,12 @@ RtwApplySettings (
     Bandwidth,
     BwBad ? " (Parameters\\Bandwidth is not 20, 40 or 80; ignored)" : BwGiven ? " (Parameters\\Bandwidth)" : " (default)"
     );
+  rtw_linux_set_he (He);          // likewise
+  rtw_compat_set_threads (WorkerPriority == 0 ? 16 : (WorkerPriority <= 31 ? (int)WorkerPriority : 0), NapiInline != 0);
+  RtwLog ("threads: interrupt/NAPI priority %s, NAPI poll %s", WorkerPriority == 0 ? "16 (default)" :
+          (WorkerPriority <= 31 ? "set (Parameters\\WorkerPriority)" : "system default"),
+          NapiInline ? "in the interrupt thread" : "on its own thread");
+  RtwLog ("HE (802.11ax): %s%s", He ? "on" : "off", HeGiven ? " (Parameters\\He)" : " (default)");
   Ret = rtw_linux_reg_set_user ((Country[0] != '\0') ? Country : NULL);
   if (Given && ((Country[0] == '\0') || (Ret == -EINVAL))) {
     RtwLog ("Parameters\\Country is not two letters; ignored");

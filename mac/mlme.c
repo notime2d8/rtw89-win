@@ -31,6 +31,11 @@
  * request our HT (with 40 MHz) and VHT capabilities, the AP's station the intersected HT/VHT capabilities, width and
  * streams; an Operating Mode Notification of the AP narrows them. 2.4 GHz, a BSS without HT and Bandwidth 20 give an
  * HT20 connection (no VHT element, HT without 40 MHz, an HT20 context).
+ * HE (802.11ax): a VHT connection with an HE BSS becomes an HE one on the same channel when Parameters\He allows it
+ * (mlme_wide): HE Capabilities in the association request, the AP's station gets the AP's HE capabilities
+ * (sta_set_caps), the BSS's HE Operation and MU EDCA parameters go to the driver (mlme_he_bss, mlme_wmm_params).
+ * They are read once, at the association: a later change in the beacons (BSS color, MU EDCA) is not followed.
+ * No 160 MHz, no 6 GHz, no TWT; trigger frames, OFDMA and the HE rates are the firmware's.
  */
 #include "mac.h"
 
@@ -83,6 +88,7 @@
 
 static const u8 oui_ms[3] = { 0x00, 0x50, 0xf2 };
 static u32 wide_mhz = RTW_WIDE_DEFAULT;         /* Parameters\Bandwidth (rtw_linux_set_wide) */
+static u32 he_on = RTW_HE_DEFAULT;              /* Parameters\He (rtw_linux_set_he) */
 
 static void mlme_work (struct wiphy *wiphy, struct wiphy_work *work);
 static void mlme_timer (struct wiphy *wiphy, struct wiphy_work *work);
@@ -400,10 +406,22 @@ static void mlme_wmm_params (struct mac_hw *mh)
 {
 	static const u8 aci_to_ac[4] = { IEEE80211_AC_BE, IEEE80211_AC_BK, IEEE80211_AC_VI, IEEE80211_AC_VO };
 	struct ieee80211_vif *vif = mlme_vif(mh);
+	/* an HE BSS's MU EDCA Parameter Set: the record of each AC goes with its EDCA parameters (the firmware uses
+	   it after a trigger frame; rtw89 mac80211.c ____rtw89_conf_tx_mu_edca) */
+	bool mu = vif->bss_conf.he_support && mh->conn.bss.w.mu_edca;
 
 	for (int i = 0; i < 4; i++) {
 		const u8 *r = mh->conn.bss.wmm_ac[i];
 		struct ieee80211_tx_queue_params p = { 0 };
+
+		if (mu) {
+			const u8 *m = mh->conn.bss.w.mu_edca_ie + 1 + 3 * ((r[0] >> 5) & 3);    /* BE, BK, VI, VO by ACI */
+
+			p.mu_edca = true;
+			p.mu_edca_param_rec.aifsn = m[0];
+			p.mu_edca_param_rec.ecw_min_max = m[1];
+			p.mu_edca_param_rec.mu_edca_timer = m[2];
+		}
 
 		p.aifs = r[0] & 0x0f;
 		p.acm = !!(r[0] & 0x10);
@@ -480,6 +498,49 @@ struct mac_sta *mac_sta_alloc (struct mac_hw *mh, struct mac_vif *mv, const u8 *
 	return ms;
 }
 
+/* The BSS's HE parameters for the driver (mlme.c ieee80211_assoc_config_link): he_support when the AP's station got
+   HE capabilities (ms NULL: none), then from the HE Operation element the BSS color, the default PE duration, the
+   TXOP duration RTS threshold and the parameters (rtw89 reads ER SU disable), and from the AP's capabilities the
+   32-bit block ack bitmap and ack-enabled aggregation bits. rtw89 reads he_support and the color (phy.c, mac.c,
+   cam.c, core.c); the color goes to the PHY with BSS_CHANGED_ASSOC and BSS_CHANGED_HE_BSS_COLOR. No TWT, no UORA,
+   no spatial reuse: those stay 0. With wiphy->mtx held. */
+static void mlme_he_bss (struct mac_hw *mh, const struct mac_sta *ms)
+{
+	struct ieee80211_bss_conf *bc = &mlme_vif(mh)->bss_conf;
+	const struct wide_bss *w = &mh->conn.bss.w;
+	struct wide_he_op op;
+
+	bc->he_support = false;
+	bc->he_oper.params = 0;
+	bc->he_bss_color.color = 0;
+	bc->he_bss_color.enabled = 0;
+	bc->htc_trig_based_pkt_ext = 0;
+	bc->frame_time_rts_th = 0;
+	bc->multi_sta_back_32bit = 0;
+	bc->ack_enabled = 0;
+	bc->uora_exists = 0;
+	bc->uora_ocw_range = 0;
+	bc->twt_requester = 0;
+	bc->twt_responder = 0;
+	bc->twt_protected = 0;
+	bc->twt_broadcast = false;
+	if (!ms || !ms->sta.deflink.he_cap.has_he || !w->he_oper)
+		return;
+	wide_he_oper(w->he_oper_ie, &op);
+	bc->he_support = true;
+	bc->he_oper.params = op.params;
+	bc->he_bss_color.color = op.color;
+	bc->he_bss_color.enabled = op.color_enabled;
+	bc->htc_trig_based_pkt_ext = op.pe_dur;
+	bc->frame_time_rts_th = op.rts_thr;
+	bc->multi_sta_back_32bit = !!(ms->sta.deflink.he_cap.he_cap_elem.mac_cap_info[2] &
+				      IEEE80211_HE_MAC_CAP2_32BIT_BA_BITMAP);
+	bc->ack_enabled = !!(ms->sta.deflink.he_cap.he_cap_elem.mac_cap_info[2] & IEEE80211_HE_MAC_CAP2_ACK_EN);
+	pr_info("mac: connect: HE: BSS color %u%s, default PE duration %u, TXOP RTS threshold %u, basic HE-MCS set "
+		"%#06x%s%s", op.color, op.color_enabled ? "" : " (disabled)", op.pe_dur, op.rts_thr, op.basic_mcs,
+		(op.params & WIDE_HE_OP_ER_SU_DISABLE) ? ", ER SU disabled" : "", w->mu_edca ? ", MU EDCA" : "");
+}
+
 /* What the station can do with us, from the BSS's elements: rates, HT (mac80211 ieee80211_ht_cap_ie_to_sta_ht_cap,
    reduced), one or two streams; the 40 MHz bits at 40 MHz and more; VHT in VHT mode (wide.c, vht.c
    ieee80211_vht_cap_ie_to_sta_vht_cap); the width (ieee80211_sta_cap_rx_bw within the channel) and the streams
@@ -493,10 +554,15 @@ static void sta_set_caps (struct mac_hw *mh, struct mac_sta *ms)
 	struct ieee80211_link_sta *ls = &ms->sta.deflink;
 	u16 ap_cap, own = sb->ht_cap.cap, cap = 0;
 	u8 bw = IEEE80211_STA_RX_BW_20, nss;
+	const struct ieee80211_sta_he_cap *he = ieee80211_get_he_iftype_cap(sb, NL80211_IFTYPE_STATION);
 	struct wide_vht v;
+	struct wide_he h;
 	int i, n = 0;
 
 	BUILD_BUG_ON(IEEE80211_STA_RX_BW_40 != 1 || IEEE80211_STA_RX_BW_80 != 2);
+	BUILD_BUG_ON(WIDE_HE_MAC_LEN != sizeof(ls->he_cap.he_cap_elem.mac_cap_info) ||
+		     WIDE_HE_PHY_LEN != sizeof(ls->he_cap.he_cap_elem.phy_cap_info) ||
+		     WIDE_HE_PPE_MAX != sizeof(ls->he_cap.ppe_thres));
 	ls->supp_rates[c->chan->band] = b->rates;
 	ls->bandwidth = IEEE80211_STA_RX_BW_20;
 	ls->smps_mode = IEEE80211_SMPS_OFF;
@@ -536,7 +602,7 @@ static void sta_set_caps (struct mac_hw *mh, struct mac_sta *ms)
 		bw = IEEE80211_STA_RX_BW_40;
 
 	/* VHT (the AP's VHT Capabilities: the association response's if it had them, else the beacon's) */
-	if (c->wide.mode == WIDE_MODE_VHT && b->w.vht_cap && sb->vht_cap.vht_supported) {
+	if (c->wide.mode >= WIDE_MODE_VHT && b->w.vht_cap && sb->vht_cap.vht_supported) {
 		wide_vht_sta(c->vht_ours, sb->vht_cap.vht_mcs.rx_mcs_map, sb->vht_cap.vht_mcs.tx_mcs_map, b->w.vht_cap_ie,
 			     &v);
 		if (v.ok) {
@@ -549,6 +615,27 @@ static void sta_set_caps (struct mac_hw *mh, struct mac_sta *ms)
 			ls->agg.max_amsdu_len = wide_vht_amsdu_len(v.cap);
 			bw = IEEE80211_STA_RX_BW_80;    /* a VHT station has 80 MHz */
 			nss = (u8)clamp_t(int, max_t(int, nss, wide_vht_nss(v.rx_mcs_map)), 1, 2);
+		}
+	}
+	/* HE (he.c ieee80211_he_cap_ie_to_sta_he_cap): the AP's capabilities as they are, the MCS maps up to 80 MHz
+	   limited by ours, its PPE thresholds; the width from the HE channel width set (sta_info.c
+	   ieee80211_sta_cap_rx_bw), the streams from the HE map too. rtw89 takes the HE rates (MCS 0-11), LDPC, STBC,
+	   DCM, GI/LTF and the packet padding from here (phy.c, fw.c). */
+	if (c->wide.mode == WIDE_MODE_HE && ls->vht_cap.vht_supported && he && he->has_he) {
+		wide_he_sta(le16_to_cpu(he->he_mcs_nss_supp.rx_mcs_80), le16_to_cpu(he->he_mcs_nss_supp.tx_mcs_80),
+			    b->w.he_cap_ie, b->w.he_cap_len, &h);
+		if (h.ok) {
+			ls->he_cap.has_he = true;
+			memcpy(ls->he_cap.he_cap_elem.mac_cap_info, h.mac, WIDE_HE_MAC_LEN);
+			memcpy(ls->he_cap.he_cap_elem.phy_cap_info, h.phy, WIDE_HE_PHY_LEN);
+			ls->he_cap.he_mcs_nss_supp.rx_mcs_80 = cpu_to_le16(h.rx_mcs_80);
+			ls->he_cap.he_mcs_nss_supp.tx_mcs_80 = cpu_to_le16(h.tx_mcs_80);
+			ls->he_cap.he_mcs_nss_supp.rx_mcs_160 = ls->he_cap.he_mcs_nss_supp.tx_mcs_160 = cpu_to_le16(0xffff);
+			ls->he_cap.he_mcs_nss_supp.rx_mcs_80p80 = ls->he_cap.he_mcs_nss_supp.tx_mcs_80p80 =
+				cpu_to_le16(0xffff);
+			memcpy(ls->he_cap.ppe_thres, h.ppe, h.ppe_len);
+			bw = (h.phy[0] & WIDE_HE_PHY0_40_80) ? IEEE80211_STA_RX_BW_80 : IEEE80211_STA_RX_BW_20;
+			nss = (u8)clamp_t(int, max_t(int, nss, wide_vht_nss(h.rx_mcs_80)), 1, 2);
 		}
 	}
 	/* within the channel */
@@ -669,6 +756,7 @@ static void mlme_teardown (struct mac_hw *mh, u16 reason, bool tx)
 		vif->bss_conf.use_short_slot = false;
 		vif->bss_conf.dtim_period = 0;
 		vif->bss_conf.ht_operation_mode = 0;
+		mlme_he_bss(mh, NULL);
 		mh->ops->link_info_changed(hw, vif, &vif->bss_conf, BSS_CHANGED_BSSID | BSS_CHANGED_QOS |
 					   BSS_CHANGED_HT | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_ERP_CTS_PROT |
 					   BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT);
@@ -743,6 +831,7 @@ void mac_mlme_restart (struct mac_hw *mh)
 	mlme_vif(mh)->cfg.ssid_len = 0;
 	mlme_vif(mh)->cfg.assoc = false;
 	mlme_vif(mh)->cfg.aid = 0;
+	mlme_he_bss(mh, NULL);
 	c->info.status = RTW_LOST_UNREACHABLE;
 	c->info.status_code = WLAN_REASON_UNSPECIFIED;
 	c->info.lost_frame_len = 0;
@@ -908,13 +997,14 @@ static u8 *mlme_put_rsn (const struct mac_conn *c, u8 *p)
 
 /* The OS's elements for the association request, without one of the IDs we wrote ourselves (ours[n]): ours
    counts (mac80211 leaves such elements to the caller as well). Observed: Wlansvc gives none on Windows 11 26100. */
-static u8 *mlme_put_os_ies (const struct mac_conn *c, u8 *p, const u8 *ours, int n)
+static u8 *mlme_put_os_ies (const struct mac_conn *c, u8 *p, const u8 *ours, int n, bool he)
 {
 	const u8 *e = c->ies;
 	u32 len = c->ie_len;            /* whole elements (mlme_ies_ok) */
 
 	while (len >= 2 && (u32)e[1] + 2 <= len) {
-		bool dup = false;
+		/* he: we wrote HE Capabilities (an extension element; other extension elements pass) */
+		bool dup = he && e[0] == WIDE_EID_EXT && e[1] >= 1 && e[2] == WIDE_EXT_HE_CAP;
 
 		for (int i = 0; i < n; i++)
 			dup = dup || e[0] == ours[i];
@@ -931,8 +1021,8 @@ static u8 *mlme_put_os_ies (const struct mac_conn *c, u8 *p, const u8 *ours, int
 }
 
 /* mlme.c ieee80211_send_assoc(): capability, listen interval, SSID, rates, RSN, HT capabilities, VHT
-   capabilities, RSNXE (SAE with hash-to-element), the OS's elements (vendor specific), WMM information. The
-   element order is 802.11-2020 Table 9-35. */
+   capabilities, RSNXE (SAE with hash-to-element), HE capabilities (HE mode), the OS's elements (vendor specific),
+   WMM information. The element order is 802.11-2020 Table 9-35 (mac80211 puts HE after the RSNXE too). */
 static int mlme_send_assoc (struct mac_hw *mh)
 {
 	struct mac_conn *c = &mh->conn;
@@ -947,7 +1037,7 @@ static int mlme_send_assoc (struct mac_hw *mh)
 		if (b->rates & BIT(i))
 			rates[n++] = (u8)(sb->bitrates[i].bitrate / 5);
 	skb = mac_mlme_frame(mh, IEEE80211_STYPE_ASSOC_REQ, 4 + 2 + c->ssid_len + 2 + 8 + 2 + 32 + RSN_IE_LEN + 2 + 26 +
-			 2 + WIDE_VHT_CAP_LEN + 3 + c->ie_len + 9, &start);
+			 2 + WIDE_VHT_CAP_LEN + 3 + 3 + WIDE_HE_CAP_MIN + c->ie_len + 9, &start);
 	if (!skb)
 		return -ENOMEM;
 	if (b->capability & CAP_SHORT_PREAMBLE)
@@ -992,7 +1082,7 @@ static int mlme_send_assoc (struct mac_hw *mh)
 		ours[n_ours++] = WLAN_EID_HT_CAPABILITY;
 	}
 	/* VHT Capabilities (wide_vht_cap_ours: 80 MHz at most, 3895-octet MPDUs, no +HTC, no MU beamformee) */
-	if (c->wide.mode == WIDE_MODE_VHT) {
+	if (c->wide.mode >= WIDE_MODE_VHT) {
 		const struct ieee80211_sta_vht_cap *v = &sb->vht_cap;
 
 		p += wide_put_vht_cap(p, c->vht_ours, v->vht_mcs.rx_mcs_map, v->vht_mcs.rx_highest, v->vht_mcs.tx_mcs_map,
@@ -1005,8 +1095,16 @@ static int mlme_send_assoc (struct mac_hw *mh)
 		*p++ = RSNX_SAE_H2E;
 		ours[n_ours++] = EID_RSNX;
 	}
+	/* HE Capabilities (wide_put_he_cap: the band's for a station, up to 80 MHz, no PPE thresholds) */
+	if (c->wide.mode == WIDE_MODE_HE) {
+		const struct ieee80211_sta_he_cap *he = ieee80211_get_he_iftype_cap(sb, NL80211_IFTYPE_STATION);
+
+		p += wide_put_he_cap(p, he->he_cap_elem.mac_cap_info, he->he_cap_elem.phy_cap_info,
+				     le16_to_cpu(he->he_mcs_nss_supp.rx_mcs_80), le16_to_cpu(he->he_mcs_nss_supp.tx_mcs_80),
+				     b->w.he_cap_ie);
+	}
 	if (c->ie_len)
-		p = mlme_put_os_ies(c, p, ours, n_ours);
+		p = mlme_put_os_ies(c, p, ours, n_ours, c->wide.mode == WIDE_MODE_HE);
 	if (b->wmm) {
 		static const u8 wmm_info[9] = { WLAN_EID_VENDOR_SPECIFIC, 7, 0x00, 0x50, 0xf2, 2, 0, 1, 0 };
 
@@ -1143,7 +1241,18 @@ static void mlme_wide (struct mac_hw *mh, struct ieee80211_supported_band *sb, s
 	bool ht = b->ht && sb->ht_cap.ht_supported;
 	u32 max = READ_ONCE(wide_mhz);
 
-	BUILD_BUG_ON(WIDE_MODE_HT != RTW_PHY_HT || WIDE_MODE_VHT != RTW_PHY_VHT);
+	BUILD_BUG_ON(WIDE_MODE_HT != RTW_PHY_HT || WIDE_MODE_VHT != RTW_PHY_VHT || WIDE_MODE_HE != RTW_PHY_HE);
+	BUILD_BUG_ON(WIDE_HE_PHY0_40_80 != IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_80MHZ_IN_5G ||
+		     WIDE_HE_PHY0_160 != IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G ||
+		     WIDE_HE_PHY0_80P80 != IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_80PLUS80_MHZ_IN_5G ||
+		     WIDE_HE_PHY2_UL_MU_FULL != IEEE80211_HE_PHY_CAP2_UL_MU_FULL_MU_MIMO ||
+		     WIDE_HE_PHY2_UL_MU_PARTIAL != IEEE80211_HE_PHY_CAP2_UL_MU_PARTIAL_MU_MIMO ||
+		     WIDE_HE_PHY4_MU_BEAMFORMER != IEEE80211_HE_PHY_CAP4_MU_BEAMFORMER ||
+		     WIDE_HE_PHY5_NG16_SU != IEEE80211_HE_PHY_CAP5_NG16_SU_FEEDBACK ||
+		     WIDE_HE_PHY5_NG16_MU != IEEE80211_HE_PHY_CAP5_NG16_MU_FEEDBACK ||
+		     WIDE_HE_PHY6_PPE_PRESENT != IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT ||
+		     WIDE_HE_OP_ER_SU_DISABLE != IEEE80211_HE_OPERATION_ER_SU_DISABLE ||
+		     WIDE_VHT_MCS_NONE != IEEE80211_HE_MCS_NOT_SUPPORTED);
 	BUILD_BUG_ON(WIDE_VHT_HTC_VHT != IEEE80211_VHT_CAP_HTC_VHT ||
 		     WIDE_VHT_MU_BEAMFORMEE != IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE ||
 		     WIDE_VHT_SU_BEAMFORMEE != IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE ||
@@ -1178,12 +1287,35 @@ static void mlme_wide (struct mac_hw *mh, struct ieee80211_supported_band *sb, s
 		def->width = w->width == 80 ? NL80211_CHAN_WIDTH_80 : NL80211_CHAN_WIDTH_40;
 		def->center_freq1 = 5000 + 5 * (u32)w->center;
 	}
-	c->vht_ours = w->mode == WIDE_MODE_VHT ? wide_vht_cap_ours(sb->vht_cap.cap, b->w.vht_cap_ie) : 0;
-	pr_info("mac: connect: %pM: channel %u, %s%s (center %u); the BSS: %s%s%s%s%s", c->bssid, primary,
+	/* HE (mac80211 ieee80211_determine_our_sta_mode, ieee80211_determine_chan_mode): only as an addition to the VHT
+	   connection chosen above, so the channel, the widths and Parameters\Bandwidth work as without it. It takes
+	   Parameters\He, an HE band the OS allows, WMM, the BSS's HE Capabilities and HE Operation, and a basic
+	   HE-MCS set the AP and we support; our own capabilities must have no PPE thresholds (we send none). */
+	if (b->w.he_cap) {
+		const struct ieee80211_sta_he_cap *he = ieee80211_get_he_iftype_cap(sb, NL80211_IFTYPE_STATION);
+
+		if (w->mode != WIDE_MODE_VHT)
+			w->he_why = WIDE_WHY_HE_MODE;
+		else if (!READ_ONCE(he_on))
+			w->he_why = WIDE_WHY_HE_SETTING;
+		else if (!he || !he->has_he || (c->conn_flags & RTW_CONN_F_NO_HE) ||
+			 (he->he_cap_elem.phy_cap_info[6] & IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT))
+			w->he_why = WIDE_WHY_HE_OS;
+		else if (!b->wmm)
+			w->he_why = WIDE_WHY_HE_WMM;
+		else
+			w->he_why = wide_he_check(&b->w, le16_to_cpu(he->he_mcs_nss_supp.rx_mcs_80),
+						  le16_to_cpu(he->he_mcs_nss_supp.tx_mcs_80));
+		if (!w->he_why)
+			w->mode = WIDE_MODE_HE;
+	}
+	c->vht_ours = w->mode >= WIDE_MODE_VHT ? wide_vht_cap_ours(sb->vht_cap.cap, b->w.vht_cap_ie) : 0;
+	pr_info("mac: connect: %pM: channel %u, %s%s (center %u); the BSS: %s%s%s%s%s%s%s", c->bssid, primary,
 		wide_mode_str(w->mode), w->mode == WIDE_MODE_LEGACY ? "" : w->width == 80 ? "80" : w->width == 40 ? "40" :
 		"20", w->center, w->bss_width >= 160 ? "160 MHz" : w->bss_width == 80 ? "80 MHz" :
 		w->bss_width == 40 ? "40 MHz" : w->bss_width ? "20 MHz" : "-", b->w.vht_cap ? ", VHT" : "",
-		b->w.he_cap ? ", HE (not used)" : "", w->why ? "; limited by: " : "", wide_why_str(w->why));
+		!b->w.he_cap ? "" : w->he_why ? ", HE (not used: " : ", HE", wide_why_str(w->he_why),
+		w->he_why ? ")" : "", w->why ? "; limited by: " : "", wide_why_str(w->why));
 }
 
 /* ieee80211_prep_connection() for the current candidate; 0 or an RTW_ASSOC_* status */
@@ -1263,7 +1395,7 @@ static int mlme_prep (struct mac_hw *mh)
 	bc->use_cts_prot = b->erp_protection;
 	bc->dtim_period = b->dtim_period;
 	bc->ht_operation_mode = b->ht ? get_unaligned_le16(b->ht_oper + 2) : 0;
-	bc->he_support = false;
+	mlme_he_bss(mh, NULL);          /* no HE before the association (mac80211 sets it in assoc_config_link) */
 	bc->eht_support = false;
 	bc->cqm_rssi_thold = 0;
 	bc->cqm_rssi_hyst = 0;
@@ -1300,6 +1432,7 @@ static void mlme_assoc_success (struct mac_hw *mh, const u8 *frame, unsigned int
 
 	parse_ies(&c->bss, hw->wiphy->bands[c->chan->band], frame + MAC_HDR_LEN + 6, (int)len - MAC_HDR_LEN - 6, true);
 	sta_set_caps(mh, ms);
+	mlme_he_bss(mh, ms);            /* before the station goes to ASSOC: rtw89 reads he_support there */
 	ms->sta.aid = aid;
 	ms->sta.wme = c->bss.wmm_params && hw->queues >= IEEE80211_NUM_ACS;
 	/* an open network has no control port: authorized at once (as in ieee80211_assoc_success); with RSN the station waits for
@@ -1318,7 +1451,8 @@ static void mlme_assoc_success (struct mac_hw *mh, const u8 *frame, unsigned int
 	mh->ops->vif_cfg_changed(hw, vif, BSS_CHANGED_ASSOC);
 	mh->ops->link_info_changed(hw, vif, &vif->bss_conf, BSS_CHANGED_QOS | BSS_CHANGED_ERP_CTS_PROT |
 				   BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT | BSS_CHANGED_HT |
-				   BSS_CHANGED_BEACON_INFO);
+				   BSS_CHANGED_BEACON_INFO |
+				   (vif->bss_conf.he_support ? BSS_CHANGED_HE_BSS_COLOR : 0));
 
 	/* the connection's info; the frame lengths (request, authentication, BSS body) were set on the way */
 	c->info.status = 0;
@@ -1330,7 +1464,8 @@ static void mlme_assoc_success (struct mac_hw *mh, const u8 *frame, unsigned int
 	c->info.wmm = ms->sta.wme;
 	c->info.ht = ms->sta.deflink.ht_cap.ht_supported;
 	/* what the AP's station uses */
-	c->info.phy = ms->sta.deflink.vht_cap.vht_supported ? RTW_PHY_VHT : c->info.ht ? RTW_PHY_HT : RTW_PHY_LEGACY;
+	c->info.phy = ms->sta.deflink.he_cap.has_he ? RTW_PHY_HE : ms->sta.deflink.vht_cap.vht_supported ? RTW_PHY_VHT :
+		      c->info.ht ? RTW_PHY_HT : RTW_PHY_LEGACY;
 	c->info.width_mhz = (u8)(20u << ms->sta.deflink.bandwidth);
 	c->info.center = c->wide.center;
 	mlme_fill_security(c, &c->info);
@@ -1887,6 +2022,17 @@ uint32_t rtw_linux_get_wide (void)
 	return READ_ONCE(wide_mhz);
 }
 
+/* Parameters\He (driver\probe.c, likewise) */
+void rtw_linux_set_he (uint32_t on)
+{
+	WRITE_ONCE(he_on, on ? 1 : 0);
+}
+
+uint32_t rtw_linux_get_he (void)
+{
+	return READ_ONCE(he_on);
+}
+
 /* The OS's elements for the association request: whole elements only, at most MLME_IES_MAX bytes */
 static bool mlme_ies_ok (const u8 *p, u32 len)
 {
@@ -1997,7 +2143,8 @@ int rtw_linux_connect (const struct rtw_connect_req *req, rtw_conn_event_fn fn, 
 			auths == RTW_AUTH_BIT(RTW_AUTH_SAE) ? "WPA3-SAE/CCMP" : "WPA3-SAE or WPA2-PSK/CCMP",
 			!(req->flags & RTW_CONN_F_MFP) ? "" : mac_pmf_usable() ? ", MFP allowed" : ", MFP allowed (off here)",
 			(req->flags & RTW_CONN_F_EXCLUDE_UNENCRYPTED) ? " (exclude unencrypted)" : "", req->ie_len,
-			READ_ONCE(wide_mhz), (req->flags & RTW_CONN_F_NO_VHT) ? ", no VHT (the OS's PHY list)" : "");
+			READ_ONCE(wide_mhz), (req->flags & RTW_CONN_F_NO_VHT) ? ", no VHT (the OS's PHY list)" :
+			(req->flags & RTW_CONN_F_NO_HE) ? ", no HE (the OS's PHY list)" : "");
 	return ret;
 }
 

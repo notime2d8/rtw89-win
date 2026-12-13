@@ -1,10 +1,11 @@
 ; SPDX-License-Identifier: BSD-3-Clause
 ; Copyright (c) 2026 Meari
 ;
-; rtw89win.inf: Realtek RTL8852BE Wi-Fi (PCI\VEN_10EC&DEV_B852) on the ROCK 5T
-; A WiFiCx (NetAdapterCx) network adapter, class Net. Every start runs as one, unless the crash loop guard tripped
-; (Services\rtw89win\Parameters\BootAttempts, cleared by tools\rtwdiag.ps1 arm): then it starts in a read-only
-; diagnostic mode without a network interface. Diagnostics on \\.\rtw89win (a control device) in both modes.
+; rtw89win.inf: Realtek RTL8852BE Wi-Fi (PCI\VEN_10EC&DEV_B852) on the RG Vita Pro
+; A WiFiCx (NetAdapterCx) network adapter, class Net. Every start runs as one. The crash loop guard is off unless
+; Services\rtw89win\Parameters\CrashGuard = 1 (Vita Pro 0.0.11.7); with it on, two starts in a row that did not
+; end in order (BootAttempts, cleared by tools\rtwdiag.ps1 arm) give a read-only diagnostic mode without a network
+; interface. Diagnostics on \\.\rtw89win (a control device) in both modes.
 ; The firmware (linux-firmware rtw89/rtw8852b_fw-2.bin, Realtek licence in firmware\) is installed next to the
 ; driver in the driver store, where the driver reads it (IoGetDriverDirectory).
 ; Network keywords follow the WiFiCx sample (microsoft/Windows-driver-samples network\wlan\wificx\km\wificxsampleclientkm.inf),
@@ -32,9 +33,9 @@ rtw89win.sys      = 1
 rtw8852b_fw-2.bin = 1
 
 [Manufacturer]
-%Mfg% = Realtek, NTARM64.10.0...26100
+%Mfg% = Realtek, NTARM64.10.0...22621
 
-[Realtek.NTARM64.10.0...26100]
+[Realtek.NTARM64.10.0...22621]
 %Rtw89.DeviceDesc% = Rtw89_Device, PCI\VEN_10EC&DEV_B852
 
 [Rtw89_Device.NT]

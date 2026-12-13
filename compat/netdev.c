@@ -19,6 +19,17 @@ struct napi_os {
 static struct workqueue_struct *napi_wq;
 static int napi_users;
 
+/* Linux runs a NAPI instance scheduled from a threaded interrupt handler in that same thread, at its
+   local_bh_enable() (pending softirqs run there). The same here: between napi_inline_begin() and napi_inline_end()
+   (the interrupt thread, compat/device.c irq_thread) __napi_schedule() only notes the instance, and
+   napi_inline_end() polls it in place, up to NAPI_INLINE_POLLS full budgets, before the rest goes to napi_wq: one
+   thread switch less per interrupt. NAPI_SCHED still has one owner at a time (napi_schedule_prep sets it,
+   napi_complete_done clears it), so the inline poll never overlaps napi_work. */
+#define NAPI_INLINE_POLLS       4
+static bool napi_inline;
+static bool napi_inline_on = true;    /* Parameters\NapiInline (rtw_compat_set_threads) */
+static struct napi_struct *napi_inline_pending;
+
 struct net_device *alloc_netdev_dummy (int sizeof_priv)
 {
 	struct net_device *dev = kzalloc(sizeof(*dev) + sizeof_priv, GFP_KERNEL);
@@ -103,8 +114,42 @@ void __napi_schedule (struct napi_struct *napi)
 {
 	struct napi_os *os = napi->os;
 
-	if (os)
-		queue_work(napi_wq, &os->work);
+	if (!os)
+		return;
+	if (READ_ONCE(napi_inline) && READ_ONCE(napi_inline_on) && !napi_inline_pending) {
+		napi_inline_pending = napi;
+		return;
+	}
+	queue_work(napi_wq, &os->work);
+}
+
+void napi_inline_begin (void)
+{
+	napi_inline_pending = NULL;
+	WRITE_ONCE(napi_inline, true);
+}
+
+void napi_inline_end (void)
+{
+	struct napi_struct *n = napi_inline_pending;
+	int i, done = 0;
+
+	WRITE_ONCE(napi_inline, false);
+	napi_inline_pending = NULL;
+	if (!n || !n->os)
+		return;
+	for (i = 0; i < NAPI_INLINE_POLLS; i++) {
+		set_bit(NAPI_POLLING, &n->state);
+		done = n->poll(n, n->weight);
+		clear_bit(NAPI_POLLING, &n->state);
+		if (done < n->weight || !test_bit(NAPI_SCHED, &n->state))
+			return;                         /* completed (napi_complete_done cleared NAPI_SCHED) */
+		if (test_bit(NAPI_DISABLE, &n->state)) {
+			clear_bit(NAPI_SCHED, &n->state);   /* napi_disable() waits for this, as in napi_work */
+			return;
+		}
+	}
+	queue_work(napi_wq, &((struct napi_os *)n->os)->work);    /* still busy: the rest as before */
 }
 
 bool napi_complete_done (struct napi_struct *napi, int work_done)
@@ -138,4 +183,12 @@ int netif_receive_skb (struct sk_buff *skb)
 {
 	kfree_skb(skb);
 	return 0;
+}
+
+void rtw_compat_set_threads (int priority, int napi_inline_wanted)
+{
+	extern void wq_set_highpri_priority (int priority);
+
+	wq_set_highpri_priority(priority);
+	WRITE_ONCE(napi_inline_on, napi_inline_wanted != 0);
 }

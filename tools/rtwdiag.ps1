@@ -353,13 +353,15 @@ function Show-Settings([switch]$CountryOnly) {
     $v = & $get 'PowerSave'
     'Parameters\PowerSave: {0}' -f $(if ($null -eq $v) { 'not set (1: follow the OS)' } else { $v })
     $v = & $get 'Pmf'
-    'Parameters\Pmf: {0}' -f $(if ($null -eq $v) { 'not set (0: no management frame protection, no WPA3-SAE)' } else { $v })
+    'Parameters\Pmf: {0}' -f $(if ($null -eq $v) { 'not set (2: management frame protection and WPA3-SAE)' } else { $v })
     $v = & $get 'WifiDirect'
     'Parameters\WifiDirect: {0}' -f $(if ($null -eq $v) { 'not set (1: Wi-Fi Direct / mobile hotspot on)' } else { $v })
     $v = & $get 'WdiDump'
     'Parameters\WdiDump: {0}' -f $(if ($null -eq $v) { 'not set (0)' } else { $v })
     $v = & $get 'Bandwidth'
     'Parameters\Bandwidth: {0}' -f $(if ($null -eq $v) { 'not set (80: 5 GHz up to VHT80)' } elseif (@(20, 40, 80) -notcontains $v) { "$v (not 20, 40 or 80: ignored, 80)" } else { "$v MHz" })
+    $v = & $get 'He'
+    'Parameters\He: {0}' -f $(if ($null -eq $v) { 'not set (on: 802.11ax with an HE access point on 5 GHz)' } elseif ($v -eq 0) { '0 (802.11ax off: 802.11ac at most)' } else { "$v (on)" })
     # the optional connection gate (wificx\connect.cpp): the volatile value wins over the persistent one
     $a = if ($k) { $k.OpenSubKey('Allow') } else { $null }
     $vc = if ($a) { $a.GetValue('AllowConnect') } else { $null }

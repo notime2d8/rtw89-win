@@ -388,6 +388,39 @@ bool mac_bss_heard (const u8 *bssid, u64 max_age_ns)
 	return heard;
 }
 
+/* cfg80211_bss_iter(): fn for every BSS heard on a 20 MHz channel inside def, with the elements of its last probe
+   response (else beacon). Called with the table lock held, so fn may only read (rtw89's does). */
+void linuxkpi_cfg80211_bss_iter (struct wiphy *wiphy, struct cfg80211_chan_def *def,
+	void (*fn) (struct wiphy *, struct cfg80211_bss *, void *), void *data)
+{
+	u32 half, center;
+
+	if (!def || !def->chan || !fn)
+		return;
+	half = (u32)cfg80211_chandef_get_width(def) / 2;
+	center = def->center_freq1 ? def->center_freq1 : def->chan->center_freq;
+	if (half < 10)
+		half = 10;
+	spin_lock_bh(&bss.lock);
+	for (struct bss_entry *e = bss.e; e < bss.e + BSS_MAX; e++) {
+		int i = e->body[1] && e->body_len[1] > 12 ? 1 : 0;
+		struct cfg80211_bss_ies ies;
+		struct cfg80211_bss b = { 0 };
+
+		if (!e->used || !e->body[i] || e->body_len[i] <= 12)
+			continue;
+		if (e->pub.freq <= center - half || e->pub.freq >= center + half)
+			continue;
+		ies.data = e->body[i] + 12;             /* after timestamp, beacon interval, capability */
+		ies.len = e->body_len[i] - 12u;
+		b.ies = &ies;
+		b.beacon_ies = &ies;
+		b.signal = e->pub.signal;
+		fn(wiphy, &b, data);
+	}
+	spin_unlock_bh(&bss.lock);
+}
+
 /* ---- table management ---- */
 static void session_start_locked (void)
 {
