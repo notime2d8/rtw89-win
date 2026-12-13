@@ -29,6 +29,12 @@ C_ASSERT (sizeof (KSPIN_LOCK) == sizeof (uint64_t));
 
 static PDRIVER_OBJECT  mDriver;
 static PRTW_DEVICE     mDev;
+// A DMA heap that outlived its device start (blocks were still in use at
+// RtwOsDetach), with the adapter its buffers came from and the device
+// object that adapter belongs to. The next start of the same device takes
+// it over; see RtwOsAttach.
+static PDMA_ADAPTER    mKeptDma;
+static PDEVICE_OBJECT  mKeptPdo;
 static KIRQL           mIntIrql = DISPATCH_LEVEL;   // device IRQL while the interrupt is connected
 
 VOID
@@ -302,6 +308,15 @@ rtwk_thread_join (
   KeWaitForSingleObject (T->Thread, Executive, KernelMode, FALSE, NULL);
   ObDereferenceObject (T->Thread);
   ExFreePoolWithTag (T, RTW_POOL_TAG);
+}
+
+void
+rtwk_thread_set_priority (
+  void  *thread,
+  int   priority
+  )
+{
+  KeSetPriorityThread (((OS_THREAD *)thread)->Thread, (KPRIORITY)priority);
 }
 
 int
@@ -1038,6 +1053,7 @@ RtwOsAttach (
   ULONG                             MapRegs;
   NTSTATUS                          Status;
   UCHAR                             C;
+  BOOLEAN                           KeptHeap;
 
   if (mDev != NULL) {
     return STATUS_DEVICE_BUSY;
@@ -1050,18 +1066,51 @@ RtwOsAttach (
 
   Pdo = WdfDeviceWdmGetPhysicalDevice (Dev->Device);
 
-  RtlZeroMemory (&Desc, sizeof (Desc));
-  Desc.Version           = DEVICE_DESCRIPTION_VERSION3;
-  Desc.Master            = TRUE;
-  Desc.ScatterGather     = TRUE;
-  Desc.Dma32BitAddresses = TRUE;
-  Desc.InterfaceType     = PCIBus;
-  Desc.MaximumLength     = MAXULONG;
-  Desc.DmaAddressWidth   = 32;
-  Dev->Dma = IoGetDmaAdapter (Pdo, &Desc, &MapRegs);
-  if (Dev->Dma == NULL) {
-    RtwLog ("IoGetDmaAdapter failed");
-    return STATUS_INSUFFICIENT_RESOURCES;
+  //
+  // A heap kept from an earlier start of this device (its stop left blocks
+  // in use): take it over with its adapter. The blocks that were in use
+  // stay lost; the free ones serve this start. Before, the kept heap left
+  // mDev set and every later start failed with STATUS_DEVICE_BUSY until
+  // the next boot.
+  //
+  KeptHeap = FALSE;
+  if (mKeptDma != NULL) {
+    if (mKeptPdo == Pdo) {
+      Dev->Dma = mKeptDma;
+      KeptHeap = TRUE;
+      RtwLog ("taking over %u MB of DMA memory kept from the last start", mHeapChunks);
+    } else {
+      // Another device object: its adapter cannot give these buffers back
+      // and the old one's device is gone. They stay allocated.
+      RtwLog ("%u MB of DMA memory from a removed device stays allocated", mHeapChunks);
+      RtlZeroMemory (mRegion, sizeof (mRegion));
+      mRegions    = 0;
+      mHeapChunks = 0;
+      for (C = 0; C < ARRAYSIZE (mClass); C++) {
+        mClass[C].Free      = NULL;
+        mClass[C].FreeCount = 0;
+        mClass[C].Used      = 0;
+      }
+    }
+
+    mKeptDma = NULL;
+    mKeptPdo = NULL;
+  }
+
+  if (!KeptHeap) {
+    RtlZeroMemory (&Desc, sizeof (Desc));
+    Desc.Version           = DEVICE_DESCRIPTION_VERSION3;
+    Desc.Master            = TRUE;
+    Desc.ScatterGather     = TRUE;
+    Desc.Dma32BitAddresses = TRUE;
+    Desc.InterfaceType     = PCIBus;
+    Desc.MaximumLength     = MAXULONG;
+    Desc.DmaAddressWidth   = 32;
+    Dev->Dma = IoGetDmaAdapter (Pdo, &Desc, &MapRegs);
+    if (Dev->Dma == NULL) {
+      RtwLog ("IoGetDmaAdapter failed");
+      return STATUS_INSUFFICIENT_RESOURCES;
+    }
   }
 
   if (Dev->Dma->DmaOperations->Size < RTL_SIZEOF_THROUGH_FIELD (DMA_OPERATIONS, AllocateCommonBufferWithBounds)) {
@@ -1077,7 +1126,12 @@ RtwOsAttach (
   mDev = Dev;
 
   // one chunk per size class up front, so DISPATCH_LEVEL callers find blocks
+  // (a class of a kept heap that still has free blocks needs none)
   for (C = 0; C < ARRAYSIZE (mClass); C++) {
+    if (KeptHeap && (mClass[C].FreeCount != 0)) {
+      continue;
+    }
+
     if (!GrowClass (C)) {
       RtwOsDetach (Dev);
       return STATUS_INSUFFICIENT_RESOURCES;
@@ -1143,9 +1197,16 @@ RtwOsDetach (
     DmaRelease ();
     if (mRegions == 0) {
       Dev->Dma->DmaOperations->PutDmaAdapter (Dev->Dma);
-      Dev->Dma = NULL;
-      mDev     = NULL;
+    } else {
+      // Blocks still in use: the heap stays, with its adapter, for the
+      // next start of this device. Dev itself is about to be freed, so
+      // nothing may keep pointing at it.
+      mKeptDma = Dev->Dma;
+      mKeptPdo = WdfDeviceWdmGetPhysicalDevice (Dev->Device);
     }
+
+    Dev->Dma = NULL;
+    mDev     = NULL;
   } else if (Dev->Dma != NULL) {
     Dev->Dma->DmaOperations->PutDmaAdapter (Dev->Dma);
     Dev->Dma = NULL;

@@ -480,7 +480,7 @@ static void ba_rx_addba (struct mac_hw *mh, struct mac_sta *ms, const u8 *body, 
 
 	r = ms->ba_rx[tid];
 	if (r && r->token == token) {                           /* a repeat of the same request: resend the response */
-		ba_send_resp(mh, ms, token, STATUS_SUCCESS, ba_params(false, tid, r->buf_size), r->timeout);
+		ba_send_resp(mh, ms, token, STATUS_SUCCESS, ba_params(true, tid, r->buf_size), r->timeout);
 		return;
 	}
 	if (r)
@@ -530,7 +530,7 @@ static void ba_rx_addba (struct mac_hw *mh, struct mac_sta *ms, const u8 *body, 
 		pr_info("mac: block ack receive session for TID %u (window %u, SSN %u)%s", tid, buf, ssn,
 			ms->ap_client ? " with a client of the GO" : "");
 	}
-	ba_send_resp(mh, ms, token, status, ba_params(false, tid, status == STATUS_SUCCESS ? buf : 0), timeout);
+	ba_send_resp(mh, ms, token, status, ba_params(status == STATUS_SUCCESS, tid, status == STATUS_SUCCESS ? buf : 0), timeout);
 }
 
 /* ---- transmit sessions (wiphy->mtx held, except what the data path reads) ---- */

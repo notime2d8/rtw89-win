@@ -26,6 +26,7 @@
 #define RTW_LINK_SPEED      144400000ULL    // HT20 2SS short GI
 #define RTW_LINK_SPEED_40   400000000ULL    // VHT40 MCS9 2SS short GI (HT40: 300)
 #define RTW_LINK_SPEED_80   866700000ULL    // VHT80 MCS9 2SS short GI
+#define RTW_LINK_SPEED_HE80 1201000000ULL   // HE80 MCS11 2SS 0.8 us GI (Parameters\He not 0)
 #define RTW_MTU             1500
 #define RTW_RX_BUFFER_SIZE  4096
 #define RTW_TX_MAX_FRAGS    8
@@ -655,7 +656,8 @@ SetDataCapabilities (
 
   // the station's: the top rate of the widest 5 GHz channel Parameters\Bandwidth allows; the GO's role adapter
   // stays at 20 MHz
-  Speed = RtwGetAdapter (Adapter)->Role ? RTW_LINK_SPEED : (rtw_linux_get_wide () >= 80) ? RTW_LINK_SPEED_80 :
+  Speed = RtwGetAdapter (Adapter)->Role ? RTW_LINK_SPEED : (rtw_linux_get_wide () >= 80) ?
+          (rtw_linux_get_he () ? RTW_LINK_SPEED_HE80 : RTW_LINK_SPEED_80) :
           (rtw_linux_get_wide () >= 40) ? RTW_LINK_SPEED_40 : RTW_LINK_SPEED;
   NET_ADAPTER_LINK_LAYER_CAPABILITIES_INIT (&LinkCaps, Speed, Speed);
   NetAdapterSetLinkLayerCapabilities (Adapter, &LinkCaps);

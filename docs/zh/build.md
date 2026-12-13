@@ -4,7 +4,7 @@
 
 - **适用读者**：构建者，即在 x64 Windows 电脑上编译驱动包的人员。
 - **本文任务**：在构建电脑上构建 Wi-Fi 驱动包和蓝牙驱动包，并运行主机测试。
-- **前提**：一台 x64 Windows 电脑；可访问互联网（用于取得工具和 NuGet 包）；已取得 3 个固件文件（见[固件获取说明](../../firmware/README.md)）。
+- **前提**：一台 x64 Windows 电脑；可访问互联网（用于取得工具和 NuGet 包）；已取得 3 个固件文件（见[固件获取说明](../../firmware/README.zh-CN.md)）。
 
 <a id="summary"></a>
 ## 要点
@@ -90,7 +90,7 @@
 
 构建脚本从 `firmware\` 读取固件，并将其复制到驱动包中。
 
-1. 按[固件获取说明](../../firmware/README.md)取得 3 个固件文件，并核对哈希。
+1. 按[固件获取说明](../../firmware/README.zh-CN.md)取得 3 个固件文件，并核对哈希。
 2. 将文件放到以下位置：`firmware\rtw8852b_fw-2.bin`、`firmware\rtl_bt\rtl8852bu_fw.bin`、`firmware\rtl_bt\rtl8852bu_config.bin`。
 
 若固件位于其它目录，构建时用 `-FirmwareDir <目录>` 指定该目录。缺少固件文件时，构建脚本报错并停止。固件的哈希与 `SHA256SUMS` 不同时，构建脚本仅显示警告 `untested firmware`，不会停止。
@@ -298,7 +298,7 @@ Remove-Item Cert:\CurrentUser\My\<指纹> -DeleteKey
 | 报告 `vswhere found no Visual Studio with the component 'MSVC ARM64 build tools'` | 缺少 ARM64 生成工具 | 在 Visual Studio 安装程序中添加组件 `Microsoft.VisualStudio.Component.VC.Tools.ARM64` |
 | 报告 `no MSVC tools under <目录>` | `-VsPath` 指向的不是 Visual Studio 的安装目录 | 更正 `-VsPath` |
 | 报告 `rtw89 sources not found` | `-RtwSrc` 指向的目录中没有 `core.c` | 删去 `-RtwSrc`，使用 `third_party\rtw89\`；或更正路径 |
-| 报告 `firmware file not found: <文件>` | 固件文件不在固件目录中 | 按[固件获取说明](../../firmware/README.md)放入固件；或用 `-FirmwareDir` 指定固件目录 |
+| 报告 `firmware file not found: <文件>` | 固件文件不在固件目录中 | 按[固件获取说明](../../firmware/README.zh-CN.md)放入固件；或用 `-FirmwareDir` 指定固件目录 |
 | 警告 `<文件> has SHA256 <哈希>, not the tested <哈希>` | 固件与测过的版本不同 | 换用测过的固件；不更换也能构建，但驱动包使用的是未经测试的固件 |
 | 报告 `No test-signing certificate` | 未提供证书指纹 | 按[准备测试证书](#certificate)操作；或用 `-NoSign` |
 | 报告 `certificate <指纹> not found in Cert:\CurrentUser\My` | 指纹有误，或证书位于其他用户的证书存储中 | 以创建该证书的 Windows 用户运行构建；更正指纹 |

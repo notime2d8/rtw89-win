@@ -4,7 +4,7 @@
 
 - **Readers**: Builders. A builder compiles the driver packages on an x64 Windows computer.
 - **What you will do**: Build the Wi-Fi driver package and the Bluetooth driver package on the build PC. Then run the host tests.
-- **Prerequisites**: An x64 Windows computer. Access to the internet (for the tools and the NuGet packages). The 3 firmware files (see [Firmware files](../../firmware/README.en.md)).
+- **Prerequisites**: An x64 Windows computer. Access to the internet (for the tools and the NuGet packages). The 3 firmware files (see [Firmware files](../../firmware/README.md)).
 
 <a id="summary"></a>
 ## Summary
@@ -90,7 +90,7 @@ On the build PC:
 
 The build scripts read the firmware from `firmware\`. They copy the firmware into the driver packages.
 
-1. Get the 3 firmware files and compare their hashes. See [Firmware files](../../firmware/README.en.md).
+1. Get the 3 firmware files and compare their hashes. See [Firmware files](../../firmware/README.md).
 2. Put the files in these locations: `firmware\rtw8852b_fw-2.bin`, `firmware\rtl_bt\rtl8852bu_fw.bin`, `firmware\rtl_bt\rtl8852bu_config.bin`.
 
 If the firmware is in a different directory, use `-FirmwareDir <directory>` to specify that directory when you build. If a firmware file is not there, the build script shows an error and stops. If the hash of the firmware is different from `SHA256SUMS`, the build script shows only the warning `untested firmware`. It does not stop.
@@ -298,7 +298,7 @@ Usually, `build.ps1` calls `buildhal.ps1`. You can run `buildhal.ps1` alone to c
 | The script reports `vswhere found no Visual Studio with the component 'MSVC ARM64 build tools'` | The ARM64 build tools are not installed | In the Visual Studio Installer, add the component `Microsoft.VisualStudio.Component.VC.Tools.ARM64` |
 | The script reports `no MSVC tools under <directory>` | `-VsPath` does not specify a Visual Studio installation directory | Correct `-VsPath` |
 | The script reports `rtw89 sources not found` | The `-RtwSrc` directory does not contain `core.c` | Remove `-RtwSrc` to use `third_party\rtw89\`. Or correct the path. |
-| The script reports `firmware file not found: <file>` | The firmware file is not in the firmware directory | Add the firmware as [Firmware files](../../firmware/README.en.md) shows. Or use `-FirmwareDir` to specify the firmware directory. |
+| The script reports `firmware file not found: <file>` | The firmware file is not in the firmware directory | Add the firmware as [Firmware files](../../firmware/README.md) shows. Or use `-FirmwareDir` to specify the firmware directory. |
 | The script shows the warning `<file> has SHA256 <hash>, not the tested <hash>` | The firmware is different from the tested version | Use the tested firmware. If you keep this firmware, the build continues, but the driver package contains untested firmware. |
 | The script reports `No test-signing certificate` | You did not give a certificate thumbprint | Do the steps in [Prepare the test certificate](#certificate). Or use `-NoSign`. |
 | The script reports `certificate <thumbprint> not found in Cert:\CurrentUser\My` | The thumbprint is not correct, or the certificate is in the certificate store of a different user | Run the build as the Windows user who created the certificate. Correct the thumbprint. |

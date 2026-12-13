@@ -232,12 +232,16 @@ The settings of the Wi-Fi driver are in the registry key `HKLM\SYSTEM\CurrentCon
 |---|---|---|---|---|
 | `Country` | REG_SZ | Two letters; `00` means no country code | No country code | Country code |
 | `Bandwidth` | REG_DWORD | `20`, `40`, `80` | `80` | Maximum channel width of the station on 5 GHz |
+| `He` | REG_DWORD | `0` disabled; other values enabled | Enabled | 802.11ax (HE) for the station on 5 GHz |
+| `WorkerPriority` | REG_DWORD | `1`-`31`; `0` the default; other values the system default (8) | `16` | Priority of the interrupt and NAPI threads; from the next start of the device |
+| `NapiInline` | REG_DWORD | `0` NAPI on its own thread; other values in the interrupt thread | In the interrupt thread | Where the NAPI poll runs; from the next start of the device |
 | `PowerSave` | REG_DWORD | `0` no power save; `1` follow Windows; `2` always power save | `1` | Power save |
-| `Pmf` | REG_DWORD | `0` disabled; `1` PMF; `2` PMF and WPA3-SAE | `0` | PMF and WPA3-SAE |
+| `Pmf` | REG_DWORD | `0` disabled; `1` PMF; `2` PMF and WPA3-SAE | `2` (Vita Pro 0.0.11.8; upstream `0`) | PMF and WPA3-SAE |
 | `WifiDirect` | REG_DWORD | `0` disabled; `1` enabled | `1` | Mobile hotspot |
 
 - `Country`: This setting controls which channels allow active transmission. It also controls the transmit power. Without this value, the driver tries three sources in sequence. These sources are the country code from the connected access point, the country code in the efuse, and the world rules. The module on the ROCK 5T has no country code in the efuse. A country code that is not in wireless-regdb has no effect, and the driver log records this condition.
 - `Bandwidth`: `20`, `40`, and `80` select HT20, HT40, and VHT80. This setting has no effect on 2.4 GHz and on the mobile hotspot. The driver uses `80` for other values.
+- `He`: With `0`, the driver does not report 802.11ax to Windows and connects with 802.11ac at most, as version 0.0.11.5 does. With HE enabled, a connection that is VHT20, VHT40, or VHT80 becomes HE on the same channel when the access point has HE. This setting has no effect on 2.4 GHz and on the mobile hotspot. HE is not verified on hardware.
 - `PowerSave`: With "follow Windows", the measured result is the same as no power save ([PS-1](observed-behavior.md#ps-1)). The driver uses `1` for other values.
 - `Pmf`: This setting has an effect only when the encryption self-test of the driver passes. The driver uses `0` for other values.
 - `WifiDirect`: When the value is `0`, the driver does not report the Wi-Fi Direct capability to Windows. The mobile hotspot is then not available.

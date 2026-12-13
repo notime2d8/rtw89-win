@@ -262,11 +262,14 @@ enum ieee80211_min_mpdu_start_spacing {
 #define	IEEE80211_BAR_CTRL_TID_INFO_MASK	0xf000
 #define	IEEE80211_BAR_CTRL_TID_INFO_SHIFT	12
 
-#define	IEEE80211_PPE_THRES_INFO_PPET_SIZE		1 /* TODO FIXME ax? */
-#define	IEEE80211_PPE_THRES_NSS_MASK			2 /* TODO FIXME ax? */
-#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_POS	3 /* TODO FIXME ax? */
-#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_MASK	8 /* TODO FIXME ax? */
-#define	IEEE80211_HE_PPE_THRES_INFO_HEADER_SIZE		16	/* TODO FIXME ax? */
+/* rtw89win: the PPE Thresholds field (802.11ax-2021 9.4.2.248.5), Linux's values: NSTS - 1 in bits 0-2, the RU index
+   bitmask in bits 3-6 (a 7-bit header), then 3 bits per PPET. The FreeBSD placeholders here were 1, 2, 3, 8, 16;
+   rtw89 fw.c __get_sta_he_pkt_padding() reads an HE AP's thresholds with them. */
+#define	IEEE80211_PPE_THRES_INFO_PPET_SIZE		3
+#define	IEEE80211_PPE_THRES_NSS_MASK			0x07
+#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_POS	3
+#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_MASK	0x78
+#define	IEEE80211_HE_PPE_THRES_INFO_HEADER_SIZE		7
 
 /* 802.11-2012, Table 8-130-HT Operation element fields and subfields, HT Protection */
 #define	IEEE80211_HT_OP_MODE_PROTECTION			IEEE80211_HTINFO_OPMODE		/* Mask. */

@@ -180,6 +180,9 @@ void napi_enable (struct napi_struct *napi);
 void napi_disable (struct napi_struct *napi);
 bool napi_schedule_prep (struct napi_struct *napi);
 void __napi_schedule (struct napi_struct *napi);
+/* the interrupt thread polls what it schedules in between (compat/netdev.c) */
+void napi_inline_begin (void);
+void napi_inline_end (void);
 static inline bool napi_schedule (struct napi_struct *napi) { if (napi_schedule_prep(napi)) { __napi_schedule(napi); return true; } return false; }
 bool napi_complete_done (struct napi_struct *napi, int work_done);
 #define napi_complete(n)                napi_complete_done(n, 0)

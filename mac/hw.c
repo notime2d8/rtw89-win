@@ -375,6 +375,13 @@ int rtw_linux_get_caps (struct rtw_caps *caps)
 			continue;
 		caps->ht[b] = sb->ht_cap.ht_supported;
 		caps->vht[b] = sb->vht_cap.vht_supported;
+		/* HE is used on 5 GHz only, on top of VHT (mlme.c mlme_wide) */
+		if (b == 1 && sb->vht_cap.vht_supported && rtw_linux_get_he()) {
+			const struct ieee80211_sta_he_cap *he = ieee80211_get_he_iftype_cap(sb, NL80211_IFTYPE_STATION);
+
+			if (he && he->has_he)
+				caps->he |= (u8)BIT(b);
+		}
 		for (i = 0; i < sb->n_bitrates && caps->n_rates[b] < ARRAY_SIZE(caps->rates[b]); i++)
 			caps->rates[b][caps->n_rates[b]++] = (u8)(sb->bitrates[i].bitrate / 5);
 		for (i = 0; i < sb->n_channels && caps->n_chans[b] < ARRAY_SIZE(caps->chans[b]); i++) {

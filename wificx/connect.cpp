@@ -289,7 +289,8 @@ IndicateAssociation (
   }
 
   // required since WDI 1.1.4: the PHY in use
-  Phy = (Info->phy == RTW_PHY_VHT) ? WDI_PHY_TYPE_VHT : Info->ht ? WDI_PHY_TYPE_HT :
+  Phy = (Info->phy == RTW_PHY_HE) ? WDI_PHY_TYPE_HE : (Info->phy == RTW_PHY_VHT) ? WDI_PHY_TYPE_VHT :
+        Info->ht ? WDI_PHY_TYPE_HT :
         (Info->band == 0) ? WDI_PHY_TYPE_ERP : WDI_PHY_TYPE_OFDM;
   E->ActivePhyTypeList.SimpleAssign (&Phy, 1);
 
@@ -323,10 +324,12 @@ IndicateLinkState (
   ULONG                                        TlvLen;
   UINT32                                       Kbps;
 
-  // kbit/s (the sample reports 30000). rtw89's rate report comes with traffic; until it comes: VHT and HT40 the top
-  // rate of the mode on 2 streams with short GI, HT20 65 Mbps, legacy 54 Mbps
+  // kbit/s (the sample reports 30000). rtw89's rate report comes with traffic; until it comes: HE, VHT and HT40 the
+  // top rate of the mode on 2 streams with the short GI (HE: MCS 11, 0.8 us), HT20 65 Mbps, legacy 54 Mbps
   if (Info->tx_kbps != 0) {
     Kbps = Info->tx_kbps;
+  } else if (Info->phy == RTW_PHY_HE) {
+    Kbps = (Info->width_mhz >= 80) ? 1201000 : (Info->width_mhz >= 40) ? 573500 : 286800;
   } else if (Info->phy == RTW_PHY_VHT) {
     Kbps = (Info->width_mhz >= 80) ? 866700 : (Info->width_mhz >= 40) ? 400000 : 173300;
   } else if (Info->ht) {
@@ -742,19 +745,29 @@ RtwWifiTaskConnect (
     Rq.flags |= RTW_CONN_F_HIDDEN;
   }
 
-  // the PHYs the OS allows, if it says: no VHT unless listed (or "any")
+  // the PHYs the OS allows, if it says: no VHT unless listed (or "any"), no HE unless listed (HE or a later PHY
+  // in the list also allows VHT: an HE connection is a VHT one with HE added)
   if (Cp->Optional.ActivePhyTypeList_IsPresent && (Cp->ActivePhyTypeList.ElementCount != 0)) {
     BOOLEAN  VhtOk = FALSE;
+    BOOLEAN  HeOk  = FALSE;
 
     for (i = 0; i < Cp->ActivePhyTypeList.ElementCount; i++) {
+      HeOk = HeOk || (Cp->ActivePhyTypeList.pElements[i] == WDI_PHY_TYPE_HE) ||
+             (Cp->ActivePhyTypeList.pElements[i] == WDI_PHY_TYPE_EHT) ||
+             (Cp->ActivePhyTypeList.pElements[i] == WDI_PHY_TYPE_ANY);
       VhtOk = VhtOk || (Cp->ActivePhyTypeList.pElements[i] == WDI_PHY_TYPE_VHT) ||
               (Cp->ActivePhyTypeList.pElements[i] == WDI_PHY_TYPE_ANY);
     }
 
+    VhtOk = VhtOk || HeOk;
     RtwLog ("WiFiCx: connect: the OS's PHY list has %u entries%s", Cp->ActivePhyTypeList.ElementCount,
-            VhtOk ? "" : ", no VHT: HT at most");
+            !VhtOk ? ", no VHT: HT at most" : !HeOk ? ", no HE: VHT at most" : "");
     if (!VhtOk) {
       Rq.flags |= RTW_CONN_F_NO_VHT;
+    }
+
+    if (!HeOk) {
+      Rq.flags |= RTW_CONN_F_NO_HE;
     }
   }
 

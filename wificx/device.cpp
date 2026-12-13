@@ -5,17 +5,19 @@
  * Order (WiFiCx sample driver.cpp, device.cpp, wifihal.cpp): NetDeviceInitConfig and WifiDeviceInitConfig before
  * WdfDeviceCreate, WifiDeviceInitialize after it; firmware download and the four capability calls in
  * EvtDevicePrepareHardware; the station adapter when WiFiCx asks for it (adapter.cpp).
- * Capabilities: what rtw89 registered after the world regulatory rules, up to VHT; 20 MHz channels on 2.4 GHz, on
+ * Capabilities: what rtw89 registered after the world regulatory rules, up to VHT, and HE (802.11ax) on 5 GHz unless
+ * Parameters\He is 0; 20 MHz channels on 2.4 GHz, on
  * 5 GHz the widths up to Parameters\Bandwidth (20/40/80 MHz). Security: open and WPA2-PSK/CCMP; with Parameters\Pmf 1
- * or 2 (default 0) and the crypto self-tests passed, also management frame protection (MFPCapable, BIP-CMAC-128 as
- * group management cipher) and with Pmf 2 WPA3-SAE (SAEAuthenticationSupported, AKM 00-0F-AC:8), like the WiFiCx
- * sample's wifihal.cpp.
+ * or 2 (default 2) and the crypto self-tests passed, also management frame protection (MFPCapable, BIP-CMAC-128 as
+ * group management cipher) and with Pmf 2 WPA3-SAE (SAEAuthenticationSupported and the WPA3_SAE algorithm pairs).
+ * The Vita Pro build is a WiFiCx 1.0 one, whose station capabilities have no AKM list (that came with 1.1); if the
+ * OS refuses the capabilities with SAE in them, they are reported again without it (as Pmf 1).
  * With Parameters\WifiDirect on, also the Wi-Fi Direct capabilities (wfd.cpp); release and power down stop a GO.
  */
 #include "wifi.h"
 
 #define RTW_SCAN_SSIDS          4       // ScanSSIDListSize; rtw89 takes 8 (RTW89_SCANOFLD_MAX_SSID)
-#define RTW_MAX_PHYS            5       // HR/DSSS, ERP, OFDM, HT, VHT
+#define RTW_MAX_PHYS            6       // HR/DSSS, ERP, OFDM, HT, VHT, HE
 
 /* ---- capabilities ---- */
 static VOID
@@ -57,16 +59,14 @@ ReportCapabilities (
   WIFI_BAND_CAPABILITIES      BandCaps;
   WIFI_PHY_CAPABILITIES       PhyCaps;
   WIFI_BAND_INFO              Bands[2];
-  WDI_PHY_TYPE                BandPhys[2][3];
+  WDI_PHY_TYPE                BandPhys[2][4];
   DOT11_AUTH_CIPHER_PAIR      Unicast[3];
   DOT11_AUTH_CIPHER_PAIR      MgmtCast[3];
-  RSNA_AKM_SUITE              Akms[2];
   WDI_CHANNEL_MAPPING_ENTRY   *Chans;
   WIFI_PHY_INFO               *Phys;
   struct rtw_radio_info       Radio;
   ULONG                       NumUnicast;
   ULONG                       NumMgmtCast;
-  ULONG                       NumAkms;
   ULONG                       NumBands;
   ULONG                       NumPhys;
   ULONG                       Pmf;
@@ -94,16 +94,21 @@ ReportCapabilities (
   DevCaps.NumRxStreams                = (UINT8)max (C->rx_streams, 1);
   DevCaps.NumTxStreams                = (UINT8)max (C->tx_streams, 1);
   DevCaps.BluetoothCoexistenceSupport = WDI_BLUETOOTH_COEXISTENCE_PERFORMANCE_MAINTAINED;   // firmware coex
+  // no action frames, no MAC randomization (so WiFiCx never hands over random addresses), no FT/MBO
+Security:
   // SAE with Parameters\Pmf = 2 (mac\sae.c does the frames, the OS the computations)
   DevCaps.SAEAuthenticationSupported  = (Pmf == RTW_PMF_SAE);
-  // no action frames, no MAC randomization (so WiFiCx never hands over random addresses), no FT/MBO
   Status = WifiDeviceSetDeviceCapabilities (W->Device, &DevCaps);
   if (!NT_SUCCESS (Status)) {
     RtwLog ("WiFiCx: WifiDeviceSetDeviceCapabilities failed 0x%08x", Status);
+    if (Pmf == RTW_PMF_SAE) {
+      goto NoSae;
+    }
+
     goto Exit;
   }
 
-  // open, WPA2-PSK and WPA3-SAE with CCMP; group management frames protected with BIP-CMAC-128 under MFP
+  // Open, WPA2-PSK and WPA3-SAE with CCMP; group management frames use BIP-CMAC-128 under MFP.
   NumUnicast                          = 0;
   Unicast[NumUnicast].AuthAlgoId      = DOT11_AUTH_ALGO_80211_OPEN;
   Unicast[NumUnicast++].CipherAlgoId  = DOT11_CIPHER_ALGO_NONE;
@@ -112,8 +117,6 @@ ReportCapabilities (
   NumMgmtCast                         = 0;
   MgmtCast[NumMgmtCast].AuthAlgoId    = DOT11_AUTH_ALGO_80211_OPEN;
   MgmtCast[NumMgmtCast++].CipherAlgoId = DOT11_CIPHER_ALGO_NONE;
-  NumAkms                             = 0;
-  Akms[NumAkms++]                     = rsna_akm_psk;
   if (Pmf != RTW_PMF_OFF) {
     MgmtCast[NumMgmtCast].AuthAlgoId    = DOT11_AUTH_ALGO_RSNA_PSK;
     MgmtCast[NumMgmtCast++].CipherAlgoId = DOT11_CIPHER_ALGO_BIP;
@@ -124,7 +127,6 @@ ReportCapabilities (
     Unicast[NumUnicast++].CipherAlgoId  = DOT11_CIPHER_ALGO_CCMP;
     MgmtCast[NumMgmtCast].AuthAlgoId    = DOT11_AUTH_ALGO_WPA3_SAE;
     MgmtCast[NumMgmtCast++].CipherAlgoId = DOT11_CIPHER_ALGO_BIP;
-    Akms[NumAkms++]                     = rsna_akm_sae_pmk256;
   }
 
   WIFI_STATION_CAPABILITIES_INIT (&StaCaps);
@@ -148,16 +150,24 @@ ReportCapabilities (
   StaCaps.MulticastDataAlgorithmsList         = Unicast;
   StaCaps.NumSupportedMulticastMgmtAlgorithms = NumMgmtCast;
   StaCaps.MulticastMgmtAlgorithmsList         = MgmtCast;
-  StaCaps.NumAkmsSupported                    = NumAkms;
-  StaCaps.AkmsList                            = Akms;
   Status = WifiDeviceSetStationCapabilities (W->Device, &StaCaps);
   if (!NT_SUCCESS (Status)) {
     RtwLog ("WiFiCx: WifiDeviceSetStationCapabilities failed 0x%08x", Status);
+    if (Pmf == RTW_PMF_SAE) {
+NoSae:
+      // The OS did not take the capabilities with WPA3-SAE in them: report them again as Parameters\Pmf = 1 so
+      // that the device still starts; WPA2-Personal and management frame protection stay.
+      RtwLog ("WiFiCx: reporting the capabilities again without WPA3-SAE (SAE off until the next start)");
+      Pmf = rtw_linux_set_pmf (RTW_PMF_ON);
+      goto Security;
+    }
+
     goto Exit;
   }
 
   // bands: 2.4 GHz HR/DSSS, ERP (+HT), 20 MHz; 5 GHz OFDM (+HT, VHT), see the widths below; every channel not
   // disabled, the passive (NO_IR) ones included, so the OS keeps BSSs found on them
+Again:
   RtlZeroMemory (Bands, sizeof (Bands));
   NumBands = 0;
   for (b = 0; b < 2; b++) {
@@ -181,6 +191,10 @@ ReportCapabilities (
 
     if ((b == 1) && C->vht[b] && (n < 3)) {
       BandPhys[b][n++] = WDI_PHY_TYPE_VHT;
+      // 802.11ax on 5 GHz, on top of VHT; not with Parameters\He = 0 (rtw_caps.he)
+      if ((C->he & (1 << b)) != 0) {
+        BandPhys[b][n++] = WDI_PHY_TYPE_HE;
+      }
     }
 
     for (i = 0; i < C->n_chans[b]; i++) {
@@ -205,16 +219,21 @@ ReportCapabilities (
     NumBands++;
   }
 
-  WIFI_BAND_CAPABILITIES_INIT (&BandCaps);
+  RtlZeroMemory (&BandCaps, sizeof (BandCaps));
+  BandCaps.Size = sizeof (BandCaps);
   BandCaps.NumBands     = NumBands;
   BandCaps.BandInfoList = Bands;
   Status = WifiDeviceSetBandCapabilities (W->Device, &BandCaps);
   if (!NT_SUCCESS (Status)) {
     RtwLog ("WiFiCx: WifiDeviceSetBandCapabilities failed 0x%08x", Status);
+    if (W->Caps->he != 0) {
+      goto NoHe;
+    }
+
     goto Exit;
   }
 
-  // PHYs with their legacy rates (HT/VHT: the legacy table of their band; no MCS rates are listed)
+  // PHYs with their legacy rates (HT/VHT/HE: the legacy table of their band; no MCS rates are listed)
   NumPhys = 0;
   if (C->n_chans[0] != 0) {
     FillPhy (&Phys[NumPhys++], WDI_PHY_TYPE_HRDSSS, C->rates[0], C->n_rates[0], TRUE);
@@ -232,14 +251,28 @@ ReportCapabilities (
 
   if (C->vht[1] && (C->n_chans[1] != 0)) {
     FillPhy (&Phys[NumPhys++], WDI_PHY_TYPE_VHT, C->rates[1], C->n_rates[1], FALSE);
+    if ((C->he & 2) != 0) {
+      FillPhy (&Phys[NumPhys++], WDI_PHY_TYPE_HE, C->rates[1], C->n_rates[1], FALSE);
+    }
   }
 
-  WIFI_PHY_CAPABILITIES_INIT (&PhyCaps);
+  RtlZeroMemory (&PhyCaps, sizeof (PhyCaps));
+  PhyCaps.Size = sizeof (PhyCaps);
   PhyCaps.NumPhyTypes = NumPhys;
   PhyCaps.PhyInfoList = Phys;
   Status = WifiDeviceSetPhyCapabilities (W->Device, &PhyCaps);
   if (!NT_SUCCESS (Status)) {
     RtwLog ("WiFiCx: WifiDeviceSetPhyCapabilities failed 0x%08x", Status);
+    if (W->Caps->he != 0) {
+NoHe:
+      // The OS did not take the capabilities with 802.11ax in them: report the 0.0.11.5 set (as Parameters\He = 0)
+      // so that the device still starts; the station then connects as 802.11ac at most.
+      RtwLog ("WiFiCx: reporting the band and PHY capabilities again without 802.11ax (HE off until the next start)");
+      W->Caps->he = 0;
+      rtw_linux_set_he (0);
+      goto Again;
+    }
+
     goto Exit;
   }
 

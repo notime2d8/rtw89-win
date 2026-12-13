@@ -18,8 +18,8 @@
  */
 #include "mac.h"
 
-#define TX_INFLIGHT_MAX                 64      /* each AC ring has 256 BDs: leaves room for management frames */
-#define TX_INFLIGHT_LOW                 32      /* wake the front end when this many are left */
+#define TX_INFLIGHT_MAX                 192     /* each AC ring has 256 BDs (512 WD pages shared): leaves room for management frames */
+#define TX_INFLIGHT_LOW                 96      /* wake the front end when this many are left */
 #define TXPROBE_BUDGET                  32      /* probe requests per driver load */
 #define TXPROBE_MAX_BSS                 16
 #define MAC_HDR_LEN                     24

@@ -147,7 +147,7 @@ struct rtw_caps {
 	uint8_t rates[2][16];           /* legacy rates, 500 kbit/s units */
 	uint8_t n_chans[2];
 	uint8_t max_scan_ssids;
-	uint8_t reserved;
+	uint8_t he;                     /* bit b: band b has HE (802.11ax) and the station uses it (Parameters\He) */
 	struct rtw_caps_chan chans[2][64];      /* channels not DISABLED by the regulatory rules */
 };                                      /* 594 bytes */
 int rtw_linux_get_caps (struct rtw_caps *caps);         /* PASSIVE, probed; 0 or -ENODEV */
@@ -397,6 +397,7 @@ void rtw_linux_rx_flush (void);         /* drops what is waiting */
 #define RTW_CONN_F_PINNED       0x4     /* SSID pinned by AllowSsid: a BSS body must carry it, even when hidden */
 #define RTW_CONN_F_MFP          0x8     /* the OS lets us advertise MFP capability (MFPEnabled) */
 #define RTW_CONN_F_NO_VHT       0x10    /* the OS's ActivePhyTypeList leaves VHT out: HT at most */
+#define RTW_CONN_F_NO_HE        0x20    /* ... leaves HE out: VHT at most */
 struct rtw_conn_cand {
 	uint8_t bssid[6];
 	uint8_t band;                   /* NL80211_BAND_* */
@@ -471,7 +472,7 @@ struct rtw_conn_info {                  /* the last attempt, the connection, or 
 #define RTW_PHY_LEGACY          0       /* = WIDE_MODE_* (mac\wide.h) */
 #define RTW_PHY_HT              1
 #define RTW_PHY_VHT             2
-#define RTW_PHY_HE              3       /* rtw_link_stats.rx_last_enc only (HE is not used) */
+#define RTW_PHY_HE              3       /* 802.11ax: 5 GHz, on the channel a VHT connection would use */
 /* PASSIVE. Takes the oldest failed attempt not taken yet (returns 1; no frames), else describes the connection
    (returns 0; with buf, its frames follow in the order of the *_len fields). -ENOSPC if buf is too small. */
 int rtw_linux_conn_get (struct rtw_conn_info *info, void *buf, uint32_t len);
@@ -483,6 +484,16 @@ int rtw_linux_conn_get (struct rtw_conn_info *info, void *buf, uint32_t len);
 #define RTW_WIDE_DEFAULT        80
 void rtw_linux_set_wide (uint32_t mhz);
 uint32_t rtw_linux_get_wide (void);     /* any IRQL: 20, 40 or 80 */
+
+/* Parameters\He: 0 = the station never uses HE (802.11ax), neither in its requests nor in the capabilities the front
+   end reports: it connects as 0.0.11.5 did (VHT at most). Not 0 or absent: HE with an HE BSS on 5 GHz. PASSIVE,
+   after a probe (driver\probe.c), before the front end reports its capabilities, like rtw_linux_set_wide. */
+#define RTW_HE_DEFAULT          1
+void rtw_linux_set_he (uint32_t on);
+/* Parameters\WorkerPriority and NapiInline (driver/probe.c): the WQ_HIGHPRI threads' priority (0: system default) and
+   whether the interrupt thread polls NAPI itself; read at the next device start */
+void rtw_compat_set_threads (int priority, int napi_inline);
+uint32_t rtw_linux_get_he (void);       /* any IRQL: 0 or 1 */
 
 /*
  * Keys and the privacy exemption list (front end: wificx\security.cpp; mac\key.c). The OS runs the 4-way and

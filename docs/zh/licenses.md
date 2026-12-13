@@ -135,7 +135,7 @@ rtw89 按 Linux 的 802.11 接口编译。本项目的接口头文件取自 Free
 <a id="firmware"></a>
 ## 固件许可
 
-本仓库不含固件。驱动需要 3 个固件文件：`rtw8852b_fw-2.bin`、`rtl8852bu_fw.bin` 和 `rtl8852bu_config.bin`。测过的文件取自 linux-firmware 的指定提交。提交号、获取方法和 SHA256 见[固件获取说明](../../firmware/README.md)。
+本仓库不含固件。驱动需要 3 个固件文件：`rtw8852b_fw-2.bin`、`rtl8852bu_fw.bin` 和 `rtl8852bu_config.bin`。测过的文件取自 linux-firmware 的指定提交。提交号、获取方法和 SHA256 见[固件获取说明](../../firmware/README.zh-CN.md)。
 
 固件的许可为 [`LICENCE.rtlwifi_firmware.txt`](../../firmware/LICENCE.rtlwifi_firmware.txt)（Copyright (c) 2010, Realtek Semiconductor Corporation）。其条款概括如下（以英文原文为准）：
 
@@ -158,7 +158,7 @@ rtw89 按 Linux 的 802.11 接口编译。本项目的接口头文件取自 Free
 
 | 内容 | 说明 |
 |---|---|
-| 固件 | `rtw8852b_fw-2.bin`、`rtl8852bu_fw.bin`、`rtl8852bu_config.bin`。从 linux-firmware 取得，见[固件获取说明](../../firmware/README.md)。测过的 SHA256 记录在 `firmware\SHA256SUMS` 和 `firmware\rtl_bt\SHA256SUMS` 中。 |
+| 固件 | `rtw8852b_fw-2.bin`、`rtl8852bu_fw.bin`、`rtl8852bu_config.bin`。从 linux-firmware 取得，见[固件获取说明](../../firmware/README.zh-CN.md)。测过的 SHA256 记录在 `firmware\SHA256SUMS` 和 `firmware\rtl_bt\SHA256SUMS` 中。 |
 | WDK 和 Windows SDK | 从微软取得。`packages.config` 列出所需的 NuGet 包和版本。构建时，驱动链接 WDK 的库 `WificxTLVGenParse.lib`、`libcntpr.lib`、`ksecdd.lib`、`usbd.lib`。 |
 | Visual Studio 生成工具、LLVM | 从各自的发布者取得。 |
 | 编译好的驱动包 | 本项目不提供。构建方法见[构建](build.md)。 |

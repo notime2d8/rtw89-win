@@ -67,6 +67,8 @@ int rtwk_event_wait (void *e, int64_t timeout_us);
 /* kernel threads (PASSIVE_LEVEL) */
 void *rtwk_thread_start (void (*fn)(void *ctx), void *ctx);
 void rtwk_thread_join (void *thread);
+/* sets the priority of a thread from rtwk_thread_start (WQ_HIGHPRI queues: Parameters\WorkerPriority) */
+void rtwk_thread_set_priority (void *thread, int priority);
 int rtwk_current_irql (void);
 
 /* timer: callback runs at DISPATCH_LEVEL */

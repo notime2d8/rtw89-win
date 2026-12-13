@@ -6,11 +6,11 @@
 # Output: out\<timestamp>\ (or -OutDir) = rtw89win.{sys,inf,cat}, rtw8852b_fw-2.bin, LICENCE.rtlwifi_firmware.txt,
 # LICENSE, THIRD_PARTY_NOTICES, rtw89win-test.cer (the certificate without its private key; not with -NoSign), the
 # board-side scripts from tools\, SHA256SUMS. Copy the whole directory to the board and run install-rtw89win.ps1 there.
-#   .\build.ps1 [-Version 0.0.11.2] [-CertThumbprint <thumbprint> | -NoSign] [-OutDir <dir>]
+#   .\build.ps1 [-Version 0.0.11.3] [-CertThumbprint <thumbprint> | -NoSign] [-OutDir <dir>]
 #               [-PackagesDir <dir>] [-LlvmBin <dir>] [-RtwSrc <dir>] [-FirmwareDir <dir>] [-VsPath <dir>]
 # Where the tools and inputs are when a parameter is not given (RTW89WIN_* environment variables,
 # local.settings.psd1, defaults): tools-dev\buildenv.ps1.
-param([string]$Version = '0.0.11.2', [string]$CertThumbprint, [switch]$NoSign, [string]$OutDir,
+param([string]$Version = '0.0.11.3', [string]$CertThumbprint, [switch]$NoSign, [string]$OutDir,
       [string]$PackagesDir, [string]$LlvmBin, [string]$RtwSrc, [string]$FirmwareDir, [string]$VsPath)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -52,7 +52,7 @@ if ($cert) {
   & $signtool sign /fd sha256 /sha1 $cert.Thumbprint /s My "$out\rtw89win.sys"
   if ($LASTEXITCODE) { throw "signtool (sys) failed ($LASTEXITCODE)" }
 }
-& $inf2cat /os:Server10_arm64 /driver:$out | Select-Object -Last 3
+& $inf2cat /os:10_NI_ARM64 /driver:$out | Select-Object -Last 3
 if ($LASTEXITCODE) { throw "inf2cat failed ($LASTEXITCODE)" }
 if ($cert) {
   & $signtool sign /fd sha256 /sha1 $cert.Thumbprint /s My "$out\rtw89win.cat"

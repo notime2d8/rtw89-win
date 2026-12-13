@@ -1633,11 +1633,15 @@ cfg80211_chandef_usable(struct wiphy *wiphy,
 	return (false);
 }
 
+/* rtw89win: the BSSs heard on the channels of chandef (mac\bss.c); rtw89 asks for an HE station on a radar channel
+   whether all of them tolerate narrow-bandwidth RUs (mac.c rtw89_mac_set_he_obss_narrow_bw_ru) */
+void linuxkpi_cfg80211_bss_iter(struct wiphy *wiphy, struct cfg80211_chan_def *chandef,
+    void (*iterfunc)(struct wiphy *, struct cfg80211_bss *, void *), void *data);
 static __inline void
 cfg80211_bss_iter(struct wiphy *wiphy, struct cfg80211_chan_def *chandef,
     void (*iterfunc)(struct wiphy *, struct cfg80211_bss *, void *), void *data)
 {
-	TODO();
+	linuxkpi_cfg80211_bss_iter(wiphy, chandef, iterfunc, data);
 }
 
 struct element {
