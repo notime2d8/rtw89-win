@@ -4,7 +4,7 @@
 
 > **RG Vita Pro branch.** This `rg-vita-pro` branch carries the changes
 > that run this driver on the Anbernic RG Vita Pro (RK3576) under Windows 11
-> 23H2, as version 0.0.11.13:
+> 23H2, as version 0.0.11.14:
 >
 > - Installs on Windows 11 ARM64 22621 (23H2) and later, not only 26100.
 > - Start and stop: a DMA heap whose blocks are still in use when the device
