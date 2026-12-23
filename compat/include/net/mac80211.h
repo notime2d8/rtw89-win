@@ -1479,13 +1479,6 @@ ieee80211_handle_wake_tx_queue(struct ieee80211_hw *hw,
 	linuxkpi_ieee80211_handle_wake_tx_queue(hw, txq);
 }
 
-static inline void
-ieee80211_purge_tx_queue(struct ieee80211_hw *hw,
-    struct sk_buff_head *skbs)
-{
-	TODO();
-}
-
 /* -------------------------------------------------------------------------- */
 
 static __inline uint8_t
@@ -1826,6 +1819,20 @@ ieee80211_free_txskb(struct ieee80211_hw *hw, struct sk_buff *skb)
 	 * it from normal low values flying around in net80211 ("ETX").
 	 */
 	linuxkpi_ieee80211_free_txskb(hw, skb, 0x455458);
+}
+
+/*
+ * As Linux (net/mac80211/status.c): every frame gets its failed tx status, which frees it and drops its in-flight or
+ * pending-table entry (mac/tx.c). Like Linux, no queue lock is taken: the caller owns the queue or holds its lock.
+ */
+static inline void
+ieee80211_purge_tx_queue(struct ieee80211_hw *hw,
+    struct sk_buff_head *skbs)
+{
+	struct sk_buff *skb;
+
+	while ((skb = __skb_dequeue(skbs)))
+		ieee80211_free_txskb(hw, skb);
 }
 
 static __inline void
