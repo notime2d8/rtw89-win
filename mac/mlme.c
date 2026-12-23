@@ -43,7 +43,8 @@
 #define MLME_TRIES                      3       /* authentication and association requests */
 #define MLME_TX_WAIT_MS                 500     /* a request's tx status, or the response when no status comes */
 #define MLME_RESP_WAIT_MS               100     /* the response after the request was acknowledged */
-#define MLME_HEARD_MS                   10000   /* a NO_IR/RADAR channel: the BSS must have been heard this recently */
+#define MLME_HEARD_MS                   30000   /* a NO_IR/RADAR channel: the BSS must have been heard this recently
+						   (Linux: IEEE80211_SCAN_RESULT_EXPIRE) */
 #define MLME_PROBE_TRIES                3       /* Null frames after a beacon loss */
 #define MLME_PROBE_WAIT_MS              500
 #define MLME_TICK_MS                    1000    /* connected: link report check */
