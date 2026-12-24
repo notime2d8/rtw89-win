@@ -9221,6 +9221,7 @@ void _run_coex(struct rtw89_dev *rtwdev, enum btc_reason_and_action reason)
 	struct rtw89_btc_wl_info *wl = &btc->cx.wl;
 	struct rtw89_btc_bt_info *bt = &btc->cx.bt0;
 	u8 mode_v0 = BTC_WLINK_V0_OTHER;
+	bool lps_ctrl_change;
 	u8 mode;
 	bool has_2ghz;
 
@@ -9284,6 +9285,15 @@ void _run_coex(struct rtw89_dev *rtwdev, enum btc_reason_and_action reason)
 	_update_btc_state_map(rtwdev);
 
 	dm->freerun_chk = _check_freerun(rtwdev); /* check if meet freerun */
+
+	/* The band or the link may have changed since Bluetooth last reported.
+	 * Needed for every command version.
+	 */
+	if (!dm->freerun_chk) {
+		lps_ctrl_change = dm->lps_ctrl_change;
+		_update_bt_ctrl_lps(rtwdev);
+		dm->lps_ctrl_change |= lps_ctrl_change;
+	}
 
 	if (btc->ctrl.always_freerun) {
 		_action_freerun(rtwdev);

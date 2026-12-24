@@ -127,7 +127,7 @@ void __rtw89_leave_ps_mode(struct rtw89_dev *rtwdev)
 		rtw89_ps_power_mode_change(rtwdev, false);
 }
 
-static void __rtw89_enter_lps_link(struct rtw89_dev *rtwdev,
+static bool __rtw89_enter_lps_link(struct rtw89_dev *rtwdev,
 				   struct rtw89_vif_link *rtwvif_link)
 {
 	struct rtw89_lps_parm lps_param = {
@@ -137,10 +137,19 @@ static void __rtw89_enter_lps_link(struct rtw89_dev *rtwdev,
 	};
 
 	rtw89_btc_ntfy_radio_state(rtwdev, BTC_RFCTRL_FW_CTRL);
+
+	/* Bluetooth audio may just have called rtw89_leave_lps(). Then do not
+	 * put the firmware to sleep behind the driver's back.
+	 */
+	if (!test_bit(RTW89_FLAG_LEISURE_PS, rtwdev->flags))
+		return false;
+
 	rtw89_fw_h2c_lps_parm(rtwdev, &lps_param);
 
 	if (RTW89_CHK_FW_FEATURE(BEACON_TRACKING, &rtwdev->fw))
 		rtw89_fw_h2c_pwr_lvl(rtwdev, rtwvif_link);
+
+	return true;
 }
 
 static void __rtw89_leave_lps(struct rtw89_dev *rtwdev,
@@ -179,7 +188,8 @@ void rtw89_enter_lps(struct rtw89_dev *rtwdev, struct rtw89_vif *rtwvif,
 		return;
 
 	rtw89_vif_for_each_link(rtwvif, rtwvif_link, link_id) {
-		__rtw89_enter_lps_link(rtwdev, rtwvif_link);
+		if (!__rtw89_enter_lps_link(rtwdev, rtwvif_link))
+			return;
 
 		if (rtwvif_link->wifi_role == RTW89_WIFI_ROLE_P2P_CLIENT)
 			can_ps_mode = false;
