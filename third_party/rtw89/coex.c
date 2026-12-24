@@ -3405,8 +3405,8 @@ static void rtw89_btc_fw_en_rpt(struct rtw89_dev *rtwdev,
 	struct rtw89_btc *btc = &rtwdev->btc;
 	struct rtw89_btc_btf_fwinfo *fwinfo = &btc->fwinfo;
 	union rtw89_fbtc_rtp_ctrl r;
-	int ret;
-	u32 i;
+	u32 add, del;
+	int ret = 0;
 
 	if (!force_exec && rpt_map == fwinfo->rpt_en_map)
 		return;
@@ -3434,13 +3434,22 @@ static void rtw89_btc_fw_en_rpt(struct rtw89_dev *rtwdev,
 		else
 			r.v1.fver = btc->ver->fcxbtcrpt;
 
-		for (i = 0; i < RPT_EN_MONITER; i++) {
-			r.v1.enable = cpu_to_le32(i);
-			if (rpt_map & BIT(i))
-				r.v1.para = cpu_to_le32(1);
-			else
-				r.v1.para = 0;
-
+		/* fcxbtcrpt 1 to 5 and 105: "enable" is the whole new map,
+		 * "para" says if reports were added (1) or removed (0).
+		 */
+		del = fwinfo->rpt_en_map & ~rpt_map;
+		add = rpt_map & ~fwinfo->rpt_en_map;
+		if (del || !add) {
+			r.v1.enable = cpu_to_le32(fwinfo->rpt_en_map & ~del);
+			r.v1.para = 0;
+			ret = _send_fw_cmd(rtwdev, BTFC_SET, SET_REPORT_EN,
+					   &r.v1, sizeof(r.v1));
+			if (!ret)
+				fwinfo->rpt_en_map &= ~del;
+		}
+		if (!ret && add) {
+			r.v1.enable = cpu_to_le32(rpt_map);
+			r.v1.para = cpu_to_le32(1);
 			ret = _send_fw_cmd(rtwdev, BTFC_SET, SET_REPORT_EN,
 					   &r.v1, sizeof(r.v1));
 		}
@@ -6959,6 +6968,7 @@ static void _set_fw_report_map(struct rtw89_dev *rtwdev)
 	u32 rpt_map = btc->fwinfo.rpt_en_map;
 	u32 bt_rom_code_id, bt_fw_ver;
 	bool bt_ver_unknown = false;
+	bool basic;
 	u32 bitmap;
 
 	if (wl_smap->rf_off == 1 || wl_smap->lps != BTC_LPS_OFF) {
@@ -6966,9 +6976,17 @@ static void _set_fw_report_map(struct rtw89_dev *rtwdev)
 		return;
 	}
 
+	/* fcxbtcrpt 1 to 5 and 105: only the register and the Bluetooth version
+	 * reports are used, the others were for the debug dump.
+	 */
+	basic = btc->ver->fcxbtcrpt <= 5 || btc->ver->fcxbtcrpt == 105;
+
+	rpt_map |= rtw89_btc_fw_rpt_ver(rtwdev, RPT_EN_MREG);
+	if (basic)
+		goto bt_ver;
+
 	rpt_map |= rtw89_btc_fw_rpt_ver(rtwdev, RPT_EN_TDMA);
 	rpt_map |= rtw89_btc_fw_rpt_ver(rtwdev, RPT_EN_CYCLE);
-	rpt_map |= rtw89_btc_fw_rpt_ver(rtwdev, RPT_EN_MREG);
 
 	bitmap = rtw89_btc_fw_rpt_ver(rtwdev, RPT_EN_BT_SCAN_INFO);
 	if ((bt0->run_patch_code && bt0->enable.now) ||
@@ -6977,6 +6995,7 @@ static void _set_fw_report_map(struct rtw89_dev *rtwdev)
 	else
 		rpt_map &= ~bitmap;
 
+bt_ver:
 	bt_rom_code_id = chip_id_to_bt_rom_code_id(rtwdev->btc.ver->chip_id);
 	bt_fw_ver = bt0->ver_info.fw & 0xffff;
 	if (bt_fw_ver == 0 ||
@@ -6988,6 +7007,9 @@ static void _set_fw_report_map(struct rtw89_dev *rtwdev)
 		rpt_map |= bitmap;
 	else
 		rpt_map &= ~bitmap;
+
+	if (basic)
+		goto send;
 
 	bitmap = rtw89_btc_fw_rpt_ver(rtwdev, RPT_EN_BT_AFH_MAP) |
 		 rtw89_btc_fw_rpt_ver(rtwdev, RPT_EN_BT_AFH_MAP_LE) |
@@ -7009,6 +7031,7 @@ static void _set_fw_report_map(struct rtw89_dev *rtwdev)
 	else
 		rpt_map &= ~bitmap;
 
+send:
 	rtw89_btc_fw_en_rpt(rtwdev, false, rpt_map);
 }
 
