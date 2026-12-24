@@ -5451,7 +5451,8 @@ void rtw89_btc_set_policy_v1(struct rtw89_dev *rtwdev, u16 policy_type)
 	u8 type, null_role;
 	u32 tbl_w1, tbl_b1, tbl_b4;
 	bool tdma_on = false;
-	u16 dur_1 = 0, dur_2;
+	/* E2G slot length in ms for firmware with fcxslots 1 (as in v7.2) */
+	u16 dur_1 = btc->ver->fcxslots == 1 ? 5 : 0, dur_2;
 
 	if (wl->status.map.lps) {
 		_slot_set_le(btc, CXST_E2G, s_def[CXST_E2G].dur,
