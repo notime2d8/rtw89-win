@@ -4153,6 +4153,7 @@ static void _set_wl_tx_power(struct rtw89_dev *rtwdev, u32 level, u8 phy_map)
 	}
 }
 
+/* phy_map is a bit map, for every command version */
 static void _set_wl_rx_gain(struct rtw89_dev *rtwdev, u32 level, u8 phy_map)
 {
 	const struct rtw89_chip_info *chip = rtwdev->chip;
@@ -4501,11 +4502,11 @@ static void _set_rf_trx_para(struct rtw89_dev *rtwdev)
 	}
 
 	if (dm->fddt_train) {
-		_set_wl_rx_gain(rtwdev, 1, RTW89_PHY_0);
+		_set_wl_rx_gain(rtwdev, 1, BIT(RTW89_PHY_0));
 		_write_scbd(rtwdev, bid, BTC_WSCB_RXGAIN, true);
 	} else {
-		_set_wl_tx_power(rtwdev, para.wl_tx_power[RTW89_PHY_0], RTW89_PHY_0);
-		_set_wl_rx_gain(rtwdev, para.wl_rx_gain[RTW89_PHY_0], RTW89_PHY_0);
+		_set_wl_tx_power(rtwdev, para.wl_tx_power[RTW89_PHY_0], BIT(RTW89_PHY_0));
+		_set_wl_rx_gain(rtwdev, para.wl_rx_gain[RTW89_PHY_0], BIT(RTW89_PHY_0));
 		/* fcxtrx 0: send only changes, the firmware passes every
 		 * command on to Bluetooth.
 		 */
@@ -9513,7 +9514,7 @@ static void _set_init_info(struct rtw89_dev *rtwdev)
 	rtw89_btc_fw_set_slots(rtwdev);
 	btc_fw_set_monreg(rtwdev);
 	_set_ext_interface(rtwdev);
-	_set_wl_tx_power(rtwdev, RTW89_BTC_WL_DEF_TX_PWR, RTW89_PHY_0);
+	_set_wl_tx_power(rtwdev, RTW89_BTC_WL_DEF_TX_PWR, BIT(RTW89_PHY_0));
 
 	_update_sdm_map(rtwdev);
 }
@@ -9570,7 +9571,7 @@ void rtw89_btc_ntfy_init(struct rtw89_dev *rtwdev, u8 mode)
 	}
 
 	_set_init_info(rtwdev);
-	_set_wl_tx_power(rtwdev, RTW89_BTC_WL_DEF_TX_PWR, RTW89_PHY_0);
+	_set_wl_tx_power(rtwdev, RTW89_BTC_WL_DEF_TX_PWR, BIT(RTW89_PHY_0));
 	btc_fw_set_monreg(rtwdev);
 	rtw89_btc_fw_set_slots(rtwdev);
 	_fw_set_drv_info(rtwdev, CXDRVINFO_INIT);
