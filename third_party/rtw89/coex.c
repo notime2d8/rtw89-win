@@ -9927,6 +9927,7 @@ static void _ntfy_role_info(struct rtw89_dev *rtwdev, u8 rid,
 	const struct rtw89_btc_ver *ver = btc->ver;
 	u8 rlink_id = info->phy; /* 1 role_id has 2 rlink_id(by HW_Band0/1) */
 	bool refresh_role = false;
+	bool role_each_step;
 
 	rtw89_debug(rtwdev, RTW89_DBG_BTC,
 		    "[BTC], %s(), role_id=%d, reason=%d\n",
@@ -9940,15 +9941,27 @@ static void _ntfy_role_info(struct rtw89_dev *rtwdev, u8 rid,
 	wlinfo = &wl->rlink_info[rid][rlink_id];
 	memcpy(wlinfo, info, sizeof(struct rtw89_btc_wl_link_info));
 
+	/* Firmware with fwlrole 0, 1 or 2 was made for a driver that sends the
+	 * role at every step, not only when a connection is up.
+	 */
+	role_each_step = ver->fwlrole <= 2;
+
 	switch (reason) {
 	case BTC_ROLE_START:
 		wlinfo->active = true;
-		return;
+		if (!role_each_step)
+			return;
+		refresh_role = true;
+		break;
 	case BTC_ROLE_STOP:
 		wlinfo->active = false;
-		return;
+		if (!role_each_step)
+			return;
+		refresh_role = true;
+		break;
 	case BTC_ROLE_MSTS_STA_CONN_START:
 		wl->status.map.transacting = 1;
+		refresh_role = role_each_step;
 		wiphy_delayed_work_cancel(rtwdev->hw->wiphy,
 					  &rtwdev->coex_act1_work);
 		wiphy_delayed_work_queue(rtwdev->hw->wiphy,
@@ -9968,7 +9981,7 @@ static void _ntfy_role_info(struct rtw89_dev *rtwdev, u8 rid,
 		wl->status.map.handshake = 0;
 		wl->status.map._4way = 0;
 		wl->status.map.dhcp = 0;
-		refresh_role = false;
+		refresh_role = role_each_step;
 		wiphy_delayed_work_cancel(rtwdev->hw->wiphy,
 					  &rtwdev->coex_act1_work);
 		break;
@@ -10100,7 +10113,13 @@ void rtw89_btc_ntfy_role_info(struct rtw89_dev *rtwdev,
 		r.connected = MLME_LINKED;
 		break;
 	default:
-		r.connected = MLME_NO_LINK;
+		/* With fwlrole 0, 1 or 2 a role that exists counts as linked:
+		 * its band then decides who gets the antenna while it connects.
+		 */
+		if (rtwdev->btc.ver->fwlrole <= 2 && state != BTC_ROLE_STOP)
+			r.connected = MLME_LINKED;
+		else
+			r.connected = MLME_NO_LINK;
 		break;
 	}
 
