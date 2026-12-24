@@ -9563,8 +9563,10 @@ void rtw89_btc_ntfy_scan_start(struct rtw89_dev *rtwdev, u8 phy_idx, u8 band)
 		_fw_set_drv_info(rtwdev, CXDRVINFO_DBCC);
 	}
 
-	if (RTW89_CHK_FW_FEATURE(SCAN_OFFLOAD, &rtwdev->fw))
-		btc->ctrl.wl_ctrl_info.fw_scan = 1;
+	/* _update_run_ctrl_info() copies this into btc->ctrl on every run; the
+	 * firmware scans by itself whatever the coex command versions are.
+	 */
+	wl->scan_info.fw_scan = !!RTW89_CHK_FW_FEATURE(SCAN_OFFLOAD, &rtwdev->fw);
 
 	_run_coex(rtwdev, BTC_RSN_NTFY_SCAN_START);
 }
@@ -9580,6 +9582,7 @@ void rtw89_btc_ntfy_scan_finish(struct rtw89_dev *rtwdev, u8 phy_idx)
 
 	wl->status.map.scan = false;
 	wl->scan_info.phy_map &= ~BIT(phy_idx);
+	wl->scan_info.fw_scan = 0;
 	_fw_set_drv_info(rtwdev, CXDRVINFO_SCAN);
 
 	if (rtwdev->dbcc_en) {
