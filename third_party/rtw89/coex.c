@@ -4413,6 +4413,7 @@ static void _set_rf_trx_para(struct rtw89_dev *rtwdev)
 	u8 mode = BTC_WLINK_NOLINK;
 	u8 bid = BTC_BT_1ST, lv;
 	u32 wl_stb_chg;
+	bool force;
 
 	if (ver->fcxtrx == 9) {
 		/* Early v9 need to assign UL/DL RF para at driver */
@@ -4505,8 +4506,12 @@ static void _set_rf_trx_para(struct rtw89_dev *rtwdev)
 	} else {
 		_set_wl_tx_power(rtwdev, para.wl_tx_power[RTW89_PHY_0], RTW89_PHY_0);
 		_set_wl_rx_gain(rtwdev, para.wl_rx_gain[RTW89_PHY_0], RTW89_PHY_0);
-		_set_bt_tx_power(rtwdev, true, bid, rf_band, para.bt_tx_power[BTC_BT_1ST]);
-		_set_bt_rx_gain(rtwdev, true, bid, rf_band, para.bt_rx_gain[BTC_BT_1ST]);
+		/* fcxtrx 0: send only changes, the firmware passes every
+		 * command on to Bluetooth.
+		 */
+		force = ver->fcxtrx != 0;
+		_set_bt_tx_power(rtwdev, force, bid, rf_band, para.bt_tx_power[BTC_BT_1ST]);
+		_set_bt_rx_gain(rtwdev, force, bid, rf_band, para.bt_rx_gain[BTC_BT_1ST]);
 	}
 
 next:
@@ -7529,6 +7534,14 @@ static void _write_scbd(struct rtw89_dev *rtwdev, u8 bid, u32 val, bool state)
 			scbd = wl->scbd[id] | val;
 		else
 			scbd = wl->scbd[id] & (~val);
+
+		/* Chips that write the register themselves: every write
+		 * interrupts Bluetooth, so skip one that changes nothing.
+		 */
+		if (!(rtwdev->chip->para_ver & BTC_FEAT_H2C_MACRO) &&
+		    !(val & (BTC_WSCB_ACTIVE | BTC_WSCB_ON | BTC_WSCB_WLRFK)) &&
+		    scbd == wl->scbd[id])
+			continue;
 
 		if (val & BTC_WSCB_CTCODE ||
 		    val & BTC_WSCB_RXGAIN ||
