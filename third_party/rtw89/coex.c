@@ -9960,13 +9960,17 @@ static void _ntfy_role_info(struct rtw89_dev *rtwdev, u8 rid,
 		refresh_role = true;
 		break;
 	case BTC_ROLE_MSTS_STA_DIS_CONN:
-		wl->status.map.transacting = 1;
+		/* The transaction is over: nothing else clears the flag before
+		 * the next connection. The others would be cleared by the timer
+		 * that is cancelled here. For every firmware command version.
+		 */
+		wl->status.map.transacting = 0;
+		wl->status.map.handshake = 0;
+		wl->status.map._4way = 0;
+		wl->status.map.dhcp = 0;
 		refresh_role = false;
 		wiphy_delayed_work_cancel(rtwdev->hw->wiphy,
 					  &rtwdev->coex_act1_work);
-		wiphy_delayed_work_queue(rtwdev->hw->wiphy,
-					 &rtwdev->coex_act1_work,
-					 RTW89_COEX_ACT1_WORK_PERIOD);
 		break;
 	case BTC_ROLE_MSTS_AP_START:
 	case BTC_ROLE_MSTS_AP_STOP:
