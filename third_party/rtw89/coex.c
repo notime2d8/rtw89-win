@@ -5088,8 +5088,11 @@ static void _set_tdma_bind(struct rtw89_dev *rtwdev, bool tdma_on)
 		dm->tdma.bind |= BIT(2);
 	if (dm->fdd_en)
 		dm->tdma.bind |= BIT(3);
+	/* Only fcxtdma 8 has the binding. In fcxtdma 1 and 3 the byte is
+	 * wtgle_n, the Wi-Fi slot toggle count, and must stay 0.
+	 */
 	if (rtwdev->btc.ver->fcxtdma != 8)
-		dm->tdma.bind |= 0;
+		dm->tdma.bind = 0;
 
 	/* set Null-tx role for 2 HW-BAND TDMA (MLMR) */
 	if (!dm->eslot_ctrl.en && dm->tdma.rxflctrl &&
