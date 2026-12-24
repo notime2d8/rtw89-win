@@ -349,7 +349,7 @@ driver\*.c + wificx\*.cpp + rtw89hal.lib + WificxTLVGenParse.lib + libcntpr.lib 
 | `compat\` | Compatibility layer: `glue.c` (entry points); `device.c` (PCI, interrupts, DMA, firmware); `skbuff.c`; `netdev.c` (NAPI); `workqueue.c`; `rcu.c`; `printk.c`; `lib.c`; `rtw89info.c` (reads the internal rtw89 state for diagnosis) |
 | `compat\include\rtw\` | Interface headers of this project: `glue.h`, `os.h`, `base.h`, `bus.h`, `skbuff.h`, and others |
 | `compat\include\linux\`, `asm\`, `sys\`, `net\`, `net80211\` | Linux API headers; 6 of the 802.11 headers come from FreeBSD LinuxKPI and 2 from FreeBSD net80211 (commit in `compat\FREEBSD_REV`) |
-| `third_party\rtw89\` | The 49 upstream rtw89 files (not changed), two licenses, `README.md` (source and the blob id of each file) |
+| `third_party\rtw89\` | The 49 upstream rtw89 files (v7.2 plus later upstream fixes), two licenses, `README.md` (source and the blob id of each file) |
 | `bt\rtkbtflt\` | Bluetooth filter driver, INF, and scripts for build, installation, uninstallation, status, and rollback |
 | `bt\rtkbtfw\` | Source code and host test of `epatch.c` and `rtkbtfw.exe` |
 | `tools\` | Scripts in the driver package: `install-rtw89win.ps1`, `uninstall-rtw89win.ps1`, `rtwdiag.ps1`, `rollback-rtw89win.sh` |

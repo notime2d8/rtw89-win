@@ -6,7 +6,7 @@ material. Each file named here keeps its own licence text or SPDX line.
 
 ======================================================================
 A. rtw89 (Realtek 802.11ax/be WLAN driver, from Linux)
-   Location:  third_party/rtw89/   (49 files, not modified)
+   Location:  third_party/rtw89/   (49 files, with later fixes from Linux)
    Source:    https://github.com/torvalds/linux.git, tag v7.2,
               commit 8d3ae59288f1e7d58d76558a6ee96d533bc5019f,
               path drivers/net/wireless/realtek/rtw89/

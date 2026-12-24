@@ -349,7 +349,7 @@ driver\*.c + wificx\*.cpp + rtw89hal.lib + WificxTLVGenParse.lib + libcntpr.lib 
 | `compat\` | 兼容层：`glue.c`（入口）、`device.c`（PCI、中断、DMA、固件）、`skbuff.c`、`netdev.c`（NAPI）、`workqueue.c`、`rcu.c`、`printk.c`、`lib.c`、`rtw89info.c`（读取 rtw89 内部状态，供诊断使用） |
 | `compat\include\rtw\` | 本项目的接口头：`glue.h`、`os.h`、`base.h`、`bus.h`、`skbuff.h` 等 |
 | `compat\include\linux\`、`asm\`、`sys\`、`net\`、`net80211\` | Linux API 头；其中 6 个 802.11 头来自 FreeBSD LinuxKPI，2 个来自 FreeBSD net80211（提交见 `compat\FREEBSD_REV`） |
-| `third_party\rtw89\` | 上游 rtw89 的 49 个文件（原样）、两份许可、`README.md`（来源和每个文件的 blob id） |
+| `third_party\rtw89\` | 上游 rtw89 的 49 个文件（v7.2 加后续上游修复）、两份许可、`README.md`（来源和每个文件的 blob id） |
 | `bt\rtkbtflt\` | 蓝牙过滤驱动、INF，以及构建、安装、卸载、状态和回滚脚本 |
 | `bt\rtkbtfw\` | `epatch.c`、`rtkbtfw.exe` 的源码和主机测试 |
 | `tools\` | 放入驱动包的脚本：`install-rtw89win.ps1`、`uninstall-rtw89win.ps1`、`rtwdiag.ps1`、`rollback-rtw89win.sh` |
