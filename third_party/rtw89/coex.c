@@ -9579,6 +9579,12 @@ void rtw89_btc_ntfy_init(struct rtw89_dev *rtwdev, u8 mode)
 	_write_scbd(rtwdev, BTC_ALL_BT,
 		    BTC_WSCB_ACTIVE | BTC_WSCB_ON | BTC_WSCB_BTLOG, true);
 
+	/* Chips that read the scoreboard register themselves, whatever their
+	 * command versions: learn now if Bluetooth is on and what runs.
+	 */
+	if (!(chip->para_ver & BTC_FEAT_H2C_MACRO))
+		_update_bt_scbd(rtwdev, BTC_ALL_BT, false);
+
 	if (rtw89_mac_get_ctrl_path(rtwdev)) {
 		rtw89_debug(rtwdev, RTW89_DBG_BTC,
 			    "[BTC], %s(): PTA owner warning!!\n",
@@ -10226,6 +10232,9 @@ void rtw89_btc_ntfy_radio_state(struct rtw89_dev *rtwdev, enum btc_rfctrl rf_sta
 	if (rf_state == BTC_RFCTRL_WL_ON) {
 		val = BTC_WSCB_ACTIVE | BTC_WSCB_ON | BTC_WSCB_BTLOG;
 		_write_scbd(rtwdev, BTC_ALL_BT, val, true);
+		/* _run_coex() only reads it if the radio state changed */
+		if (!(chip->para_ver & BTC_FEAT_H2C_MACRO))
+			_update_bt_scbd(rtwdev, BTC_ALL_BT, false);
 		chip->ops->btc_init_cfg(rtwdev);
 	} else {
 		if (rf_state == BTC_RFCTRL_FW_CTRL)
