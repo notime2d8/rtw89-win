@@ -9531,6 +9531,15 @@ void rtw89_btc_ntfy_init(struct rtw89_dev *rtwdev, u8 mode)
 	rtw89_debug(rtwdev, RTW89_DBG_BTC,
 		    "[BTC], %s(): mode=%d\n", __func__, mode);
 
+	/* This runs after each firmware download, and the new firmware starts
+	 * from its defaults. For firmware with fcxinit 0 forget what the last
+	 * one was told, or commands are left out as "no change".
+	 */
+	if (btc->ver->fcxinit == 0) {
+		rtw89_btc_init(rtwdev);
+		btc->fwinfo.rpt_en_map = 0;
+	}
+
 	wl->coex_mode = mode;
 	dm->cnt_notify[BTC_NCNT_INIT_COEX]++;
 	dm->wl_only = mode == BTC_MODE_WL ? 1 : 0;
