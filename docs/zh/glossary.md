@@ -119,7 +119,7 @@
 
 | 中文 | 英文 | 定义 |
 |---|---|---|
-| <a id="upstream-rtw89"></a>上游 rtw89 | upstream rtw89 | Linux 内核 v7.2 中的 Realtek 802.11ax 驱动。本项目原样使用，放在 `third_party\rtw89\`。 |
+| <a id="upstream-rtw89"></a>上游 rtw89 | upstream rtw89 | Linux 内核 v7.4 中的 Realtek 802.11ax 驱动。本项目使用时有少量修改，放在 `third_party\rtw89\`。 |
 | <a id="driver-layer"></a>驱动层 | driver layer | `driver\`：KMDF 驱动本体，负责 PnP、硬件资源、系统服务封装、诊断接口和崩溃循环保护。 |
 | <a id="wificx-front-end"></a>WiFiCx 前端 | WiFiCx front end | `wificx\`：处理 WDI 消息和 NetAdapterCx 队列。 |
 | <a id="mac-layer"></a>mac 层 | mac layer | `mac\`：代替 Linux mac80211 和 cfg80211 的部分，负责扫描、连接、密钥、组主等 802.11 逻辑。 |

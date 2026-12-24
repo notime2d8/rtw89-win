@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Meari
 /*
  * Hardware access at every start: find and map BAR2, log PCI config space and the always-on SYS registers.
- * Register offsets are from Linux rtw89 v7.2 (reg.h); rtw89 reads the same SYS registers before
+ * Register offsets are from Linux rtw89 v7.4 (reg.h); rtw89 reads the same SYS registers before
  * powering the MAC on (rtw89_read_chip_ver, rtw8852b_pwr_on_func), so reading them here is safe.
  */
 #include "rtw89win.h"

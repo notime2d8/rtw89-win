@@ -10,7 +10,7 @@
 ## 要点
 
 1. Wi-Fi 驱动 `rtw89win.sys` 由五部分组成：驱动层、WiFiCx 前端、mac 层、上游 rtw89、兼容层。蓝牙过滤驱动 `rtkbtflt.sys` 是另一个独立的驱动。
-2. 上游 rtw89（Linux v7.2）不修改任何一行。mac 层通过 Linux mac80211 的接口 `ieee80211_ops` 调用上游 rtw89。
+2. 上游 rtw89 为 Linux v7.4，加后续上游修复和本项目的少量修改（见 `third_party\rtw89\README.md`）。mac 层通过 Linux mac80211 的接口 `ieee80211_ops` 调用上游 rtw89。
 3. mac 层代替 Linux 的 mac80211 和 cfg80211。扫描、连接、密钥、组主等 802.11 逻辑均在 mac 层实现。
 4. WiFiCx 前端只将 WDI 消息和 NetAdapterCx 队列转换为 mac 层的调用。它不构造 802.11 帧，也不直接调用 rtw89。
 5. clang 编译 Linux 侧（rtw89、兼容层、mac 层），MSVC 编译 Windows 侧（驱动层、WiFiCx 前端）。两部分链接为同一个 `.sys`。
@@ -32,7 +32,7 @@ Wi-Fi 驱动分为五层。图中箭头左侧为向下的调用，右侧为向�
                     | rtw_linux_*（glue.h）      ^ 回调（glue.h）
  mac 层         mac\                 C，clang
                     | ieee80211_ops              ^ linuxkpi_ieee80211_*
- 上游 rtw89     third_party\rtw89\   C，clang，不修改
+ 上游 rtw89     third_party\rtw89\   C，clang，少量修改
                     | Linux 内核 API
  兼容层         compat\              C，clang
                     | rtwk_*（os.h）             ^ rtw_linux_isr 等（glue.h）
@@ -66,7 +66,7 @@ Wi-Fi 与蓝牙之间只在共存方面存在联系。共存由 rtw89 的 btc �
 | 驱动层 | `driver\` | C，MSVC | `DriverEntry`、PnP 和电源回调；映射 BAR2；连接 INTx 中断；DMA 适配器和 DMA 堆；实现 `rtwk_*`；读取设置项；诊断接口；崩溃循环保护；驱动日志；基于 CNG 的 AES | 不涉及 802.11 逻辑；不解析 WDI 消息 |
 | WiFiCx 前端 | `wificx\` | C++，MSVC | WiFiCx 设备和网卡对象；能力上报；WDI 消息的分派、解析和生成（`WificxTLVGenParse.lib`）；NetAdapterCx 收发队列；端口状态 | 不构造 802.11 帧；不直接调用 rtw89 |
 | mac 层 | `mac\` | C，clang | 按 mac80211 的顺序和锁规则调用 rtw89；扫描、认证、关联、密钥和豁免、CCMP 头和 PN、管理帧保护、SAE 帧收发、块确认会话和重排序、管制规则、省电、信道宽度、组主、固件错误恢复（SER）之后的状态恢复 | 不直接使用 Windows API（只通过 `os.h`）；不执行 SAE 计算和四次握手（由 Windows 完成） |
-| 上游 rtw89 | `third_party\rtw89\` | C，clang | 芯片初始化、固件下载、DMA 环、H2C/C2H、固件扫描、速率控制、共存、省电（rtw89 的 LPS 和 IPS）、SER 的检测和恢复、安全 CAM | 本项目不修改其中任何文件 |
+| 上游 rtw89 | `third_party\rtw89\` | C，clang | 芯片初始化、固件下载、DMA 环、H2C/C2H、固件扫描、速率控制、共存、省电（rtw89 的 LPS 和 IPS）、SER 的检测和恢复、安全 CAM | 本项目的少量修改列在其 `README.md` 中 |
 | 兼容层 | `compat\` | C，clang | rtw89 用到的 Linux API 子集；FreeBSD LinuxKPI 的 802.11 头；`rtw_linux_init`、`rtw_linux_probe` 等入口；INTx 屏蔽 | 不包含 802.11 逻辑 |
 | 蓝牙过滤驱动 | `bt\rtkbtflt\` | C，MSVC | 在 BTHUSB 启动之前向蓝牙控制器下载蓝牙补丁 | 不处理 Wi-Fi；不修改 Windows 蓝牙栈的其它部分 |
 
@@ -312,7 +312,7 @@ driver\*.c + wificx\*.cpp + rtw89hal.lib + WificxTLVGenParse.lib + libcntpr.lib 
 
 | 决策 | 理由 | 代价或限制 |
 |---|---|---|
-| 上游 rtw89 不修改任何一行 | 升级时可整体替换该目录；层间接口即 mac80211 的 `ieee80211_ops` | mac 层和兼容层须模拟 Linux 的细节，例如 `sk_buff` 的布局（[HS-18](observed-behavior.md#hs-18)） |
+| 仅为修复故障修改上游 rtw89，并逐项列出 | 升级时整体替换该目录，再重新应用列出的修改；层间接口即 mac80211 的 `ieee80211_ops` | mac 层和兼容层须模拟 Linux 的细节，例如 `sk_buff` 的布局（[HS-18](observed-behavior.md#hs-18)） |
 | 自行编写 mac 层 | Windows 没有 mac80211；WiFiCx 要求驱动自行完成认证和关联；mac80211 采用 GPL；FreeBSD 的 LinuxKPI 证明此方案可行 | 802.11 逻辑全部由本项目维护；只实现了用到的部分（见[移植指南](porting.md#mac-assumptions)） |
 | 使用 FreeBSD LinuxKPI 的 BSD 头，不复制 Linux 的 GPL 头；改动处标注 `rtw89win:` | 整个项目可按 BSD-3-Clause 发布 | FreeBSD 头与 Linux 头存在语义差异，例如 `ieee80211_hdrlen`（[WIDE-6](observed-behavior.md#wide-6)） |
 | clang 使用 MinGW 目标，并加 `-mno-ms-bitfields` | rtw89 使用 GNU 扩展；位域须按 GCC 规则排列；ABI 与 MSVC 一致 | 构建需要两套工具链 |
@@ -349,7 +349,7 @@ driver\*.c + wificx\*.cpp + rtw89hal.lib + WificxTLVGenParse.lib + libcntpr.lib 
 | `compat\` | 兼容层：`glue.c`（入口）、`device.c`（PCI、中断、DMA、固件）、`skbuff.c`、`netdev.c`（NAPI）、`workqueue.c`、`rcu.c`、`printk.c`、`lib.c`、`rtw89info.c`（读取 rtw89 内部状态，供诊断使用） |
 | `compat\include\rtw\` | 本项目的接口头：`glue.h`、`os.h`、`base.h`、`bus.h`、`skbuff.h` 等 |
 | `compat\include\linux\`、`asm\`、`sys\`、`net\`、`net80211\` | Linux API 头；其中 6 个 802.11 头来自 FreeBSD LinuxKPI，2 个来自 FreeBSD net80211（提交见 `compat\FREEBSD_REV`） |
-| `third_party\rtw89\` | 上游 rtw89 的 49 个文件（v7.2 加后续上游修复）、两份许可、`README.md`（来源和每个文件的 blob id） |
+| `third_party\rtw89\` | rtw89 的 50 个文件（v7.4 加后续上游修复和本项目的修改）、两份许可、`README.md`（来源和每个文件的 blob id） |
 | `bt\rtkbtflt\` | 蓝牙过滤驱动、INF，以及构建、安装、卸载、状态和回滚脚本 |
 | `bt\rtkbtfw\` | `epatch.c`、`rtkbtfw.exe` 的源码和主机测试 |
 | `tools\` | 放入驱动包的脚本：`install-rtw89win.ps1`、`uninstall-rtw89win.ps1`、`rtwdiag.ps1`、`rollback-rtw89win.sh` |

@@ -78,6 +78,6 @@
 <a id="license"></a>
 ## 许可
 
-- 本项目的代码采用 BSD-3-Clause 许可，见 [`LICENSE`](LICENSE)。上游 rtw89 原样存放在 `third_party\rtw89\`，本项目按 BSD-3-Clause 使用。
+- 本项目的代码采用 BSD-3-Clause 许可，见 [`LICENSE`](LICENSE)。上游 rtw89 存放在 `third_party\rtw89\`，少量修改列在其 `README.md` 中，本项目按 BSD-3-Clause 使用。
 - 其它第三方部分见 [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES)，中文说明见[第三方许可说明](docs/zh/licenses.md)。
 - 固件不随本仓库提供。固件采用 Realtek 的许可，见[固件获取说明](firmware/README.zh-CN.md)。

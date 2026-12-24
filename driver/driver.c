@@ -3,7 +3,7 @@
 /*
  * rtw89win - RTL8852BE (PCI\VEN_10EC&DEV_B852) Wi-Fi driver for the ROCK 5T, Windows ARM64.
  *
- * Every start runs the device as a WiFiCx/NetAdapterCx device (wificx\): PrepareHardware probes rtw89 (Linux v7.2,
+ * Every start runs the device as a WiFiCx/NetAdapterCx device (wificx\): PrepareHardware probes rtw89 (Linux v7.4,
  * rtw89hal.lib) and reports the capabilities, and WiFiCx sends the commands. A guard against crash loops (below)
  * stands in front of this; when it has tripped, the device starts in the diagnostic mode instead, without
  * NetAdapterCx/WiFiCx, until tools\rtwdiag.ps1 arm clears it. A diagnostic start binds the device, maps BAR2 and logs

@@ -19,7 +19,7 @@ static int fails;
     }                                                                           \
   } while (0)
 
-// rtw89 v7.2 core.c: the 8852B's HT and VHT capabilities (2 streams, no 160 MHz)
+// rtw89 v7.4 core.c: the 8852B's HT and VHT capabilities (2 streams, no 160 MHz)
 #define OWN_HT_CAP   0x19e3     // LDPC, 20/40, SGI20, SGI40, TX STBC, RX STBC 1, 7935-octet A-MSDU, DSSS/CCK in 40
 #define OWN_VHT_CAP  (0x00000002 | 0x00000010 | 0x00000020 | 0x00000080 | 0x00000100 | 0x00001000 | (3u << 13) | \
                       0x00100000 | 0x00400000 | 0x03800000)

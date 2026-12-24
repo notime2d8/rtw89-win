@@ -9,7 +9,7 @@
 <a id="summary"></a>
 ## 要点
 
-1. 上游 rtw89 不作修改。添加芯片时只加入上游的源文件。
+1. 仅为修复故障修改上游 rtw89，并在其 README 中逐项列出。添加芯片时只加入上游的源文件。
 2. 添加一颗 rtw89 PCIe 芯片需修改以下几处：`buildhal.ps1`、INF 和脚本中的硬件 ID、固件文件、INTx 屏蔽寄存器、上报的能力。新芯片的文件用到兼容层尚未提供的 Linux API 时，须将其补入兼容层。一个构建支持多颗芯片时，还须修改兼容层的驱动登记。
 3. mac 层按 RTL8852B 的特性编写。新芯片须逐条核对 15 条假设（见 [mac 层的假设](#mac-assumptions)）。
 4. 一个构建目前只支持一颗芯片。多芯片登记表尚未实现。
@@ -43,7 +43,7 @@
 
 ### 核对新芯片的差异
 
-在上游 Linux v7.2 的 `drivers/net/wireless/realtek/rtw89/` 中，查阅新芯片的 `rtw89_chip_info`（芯片文件，例如 `rtw8852c.c`）和 PCI 信息（例如 `rtw8852ce.c`）。下表中的字段决定工作量。
+在上游 Linux v7.4 的 `drivers/net/wireless/realtek/rtw89/` 中，查阅新芯片的 `rtw89_chip_info`（芯片文件，例如 `rtw8852c.c`）和 PCI 信息（例如 `rtw8852ce.c`）。下表中的字段决定工作量。
 
 | 字段 | RTL8852B 的值 | 新芯片的值不同时 |
 |---|---|---|
@@ -59,7 +59,7 @@
 
 ### 添加上游源文件
 
-上游 Linux v7.2 的 `Makefile` 和 `Kconfig` 定义每颗芯片的文件组。这两个文件不在本仓库中。
+上游 Linux v7.4 的 `Makefile` 和 `Kconfig` 定义每颗芯片的文件组。这两个文件不在本仓库中。
 
 | 芯片 | 文件组（`.c` 的基本名） | 须加入的 `.h` | 宏 |
 |---|---|---|---|
@@ -81,7 +81,7 @@
    ```
 
 3. 在 `third_party\rtw89\README.md` 的文件表中，为每个新文件添加一行：文件名、字节数、blob id。
-4. 更新文件数。须修改以下位置：`third_party\rtw89\README.md` 的正文和末行，[架构](architecture.md#build-structure)的"构建结构"一节，[第三方许可说明](licenses.md#rtw89)的"上游 rtw89"一节。目前写的是 26 个 `.c`、23 个 `.h`，共 49 个。
+4. 更新文件数。须修改以下位置：`third_party\rtw89\README.md` 的正文和末行，[架构](architecture.md#build-structure)的"构建结构"一节，[第三方许可说明](licenses.md#rtw89)的"上游 rtw89"一节。目前写的是 26 个 `.c`、24 个 `.h`，共 50 个。
 
 也可以不复制文件：构建时用 `-RtwSrc` 指向完整 Linux 源码中的 rtw89 目录。
 
@@ -115,7 +115,7 @@
 
 `buildhal.ps1` 的输出末尾列出前 3 个失败目标文件的前几条错误（`---- <目标文件名>: first errors`）。每个目标文件的完整编译输出在 `build\ARM64\Release\hal\<目标文件名>.log`。
 
-上游 v7.2 的 rtw89 源文件不使用 `IS_ENABLED`。只有兼容层或 mac 层用到新选项时，才会出现第 7 步的情况。
+上游 v7.4 的 rtw89 源文件不使用 `IS_ENABLED`。只有兼容层或 mac 层用到新选项时，才会出现第 7 步的情况。
 
 RTL8852CE 的 `rtw8852ce.c` 使用 `DMI_PRODUCT_SKU`。`compat\include\rtw\bus.h` 的 `enum dmi_field` 已包含该项。兼容层的 `dmi_first_match` 和 `dmi_check_system` 始终返回不匹配，因此这些 DMI 表项不起作用。其它芯片还缺少哪些定义，未逐个核对。
 
@@ -262,7 +262,7 @@ RTL8852CE 的 `rtw8852ce.c` 使用 `DMI_PRODUCT_SKU`。`compat\include\rtw\bus.h
 <a id="usb"></a>
 ## USB 芯片
 
-结论：USB 路线未实现，也未测试。rtw89 v7.2 有 `usb.c` 和各芯片的 USB 文件（例如 `rtw8852bu.c`、`rtw8852cu.c`），没有 SDIO。
+结论：USB 路线未实现，也未测试。rtw89 v7.4 有 `usb.c` 和各芯片的 USB 文件（例如 `rtw8852bu.c`、`rtw8852cu.c`），没有 SDIO。
 
 需补充的部分：
 

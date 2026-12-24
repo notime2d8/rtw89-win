@@ -10,7 +10,7 @@
  *   control port) -> WMM parameters -> vif_cfg_changed(ASSOC) -> link_info_changed(QOS, ERP, HT, ...).
  * Leaving goes the other way (flush, deauthentication, station off the list, states down to NOTEXIST,
  * vif_cfg_changed(ASSOC), BSSID cleared, WMM defaults, channel context released).
- * rtw89 v7.2 has no mgd_prepare_tx/mgd_complete_tx, so they are not called; it reports beacon loss from its
+ * rtw89 v7.4 has no mgd_prepare_tx/mgd_complete_tx, so they are not called; it reports beacon loss from its
  * firmware beacon filter (CONNECTION_MONITOR), so beacons are not counted here.
  * Everything runs with wiphy->mtx held: rtw_linux_connect/cancel/disconnect, and conn.work/conn.timer, which take
  * the frames rx.c queues and the tx status tx.c records. Block ack agreements are agg.c's.

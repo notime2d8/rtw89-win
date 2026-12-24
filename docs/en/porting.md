@@ -9,7 +9,7 @@
 <a id="summary"></a>
 ## Summary
 
-1. Do not change upstream rtw89. To add a chip, only add the upstream source files.
+1. Change upstream rtw89 only for faults, and list each change in its README. To add a chip, only add the upstream source files.
 2. To add an rtw89 PCIe chip, change `buildhal.ps1`, the hardware IDs in the INF and scripts, and the firmware files. Also change the INTx mask registers and the reported capabilities. If the new chip files use Linux APIs that the compatibility layer does not have, add them there. If one build supports more than one chip, also change the driver registration in the compatibility layer.
 3. This project wrote the mac layer for the RTL8852B. For a new chip, check the 15 assumptions one by one (see [mac layer assumptions](#mac-assumptions)).
 4. At this time, one build supports only one chip. The registration table for more than one chip is not implemented.
@@ -43,7 +43,7 @@ Conclusion: First, check the differences between the new chip and RTL8852B. Then
 
 ### Check the differences of the new chip
 
-In `drivers/net/wireless/realtek/rtw89/` of upstream Linux v7.2, read the `rtw89_chip_info` of the new chip in the chip file (for example `rtw8852c.c`). Also read the PCI information (for example `rtw8852ce.c`). The fields in this table set the quantity of work.
+In `drivers/net/wireless/realtek/rtw89/` of upstream Linux v7.4, read the `rtw89_chip_info` of the new chip in the chip file (for example `rtw8852c.c`). Also read the PCI information (for example `rtw8852ce.c`). The fields in this table set the quantity of work.
 
 | Field | RTL8852B value | When the new chip has a different value |
 |---|---|---|
@@ -59,7 +59,7 @@ For 8851BE, 8852AE, and 8852BTE, `hw_sec_hdr` and `hw_mgmt_tx_encrypt` are also 
 
 ### Add the upstream source files
 
-The `Makefile` and `Kconfig` of upstream Linux v7.2 define the file group of each chip. These two files are not in this repository.
+The `Makefile` and `Kconfig` of upstream Linux v7.4 define the file group of each chip. These two files are not in this repository.
 
 | Chip | File group (base names of the `.c` files) | `.h` files to add | Macro |
 |---|---|---|---|
@@ -81,7 +81,7 @@ On the build PC:
    ```
 
 3. In the file table of `third_party\rtw89\README.md`, add one row for each new file. Each row has the file name, the size in bytes, and the blob id.
-4. Update the file count in these three locations. The current values are 26 `.c` files and 23 `.h` files, 49 files in total.
+4. Update the file count in these three locations. The current values are 26 `.c` files and 24 `.h` files, 50 files in total.
 
    - The text and the last line of `third_party\rtw89\README.md`.
    - The "Build structure" section of [Architecture](architecture.md#build-structure).
@@ -119,7 +119,7 @@ On the build PC:
 
 At the end of its output, `buildhal.ps1` shows the first errors of the first 3 object files that failed (`---- <object file name>: first errors`). The full compiler output of each object file is in `build\ARM64\Release\hal\<object file name>.log`.
 
-The upstream v7.2 rtw89 source files do not use `IS_ENABLED`. Step 7 occurs only when the compatibility layer or the mac layer uses a new option.
+The upstream v7.4 rtw89 source files do not use `IS_ENABLED`. Step 7 occurs only when the compatibility layer or the mac layer uses a new option.
 
 The RTL8852CE file `rtw8852ce.c` uses `DMI_PRODUCT_SKU`. The `enum dmi_field` in `compat\include\rtw\bus.h` already has this item. The compatibility layer functions `dmi_first_match` and `dmi_check_system` always return no match. For this reason, these DMI table entries have no effect. The definitions that other chips need are not checked one by one.
 
@@ -266,7 +266,7 @@ For each assumption, see [mac layer assumptions](#mac-assumptions).
 <a id="usb"></a>
 ## USB chips
 
-Conclusion: The USB path is not implemented and not tested. rtw89 v7.2 has `usb.c` and USB files for each chip (for example `rtw8852bu.c`, `rtw8852cu.c`). It has no SDIO.
+Conclusion: The USB path is not implemented and not tested. rtw89 v7.4 has `usb.c` and USB files for each chip (for example `rtw8852bu.c`, `rtw8852cu.c`). It has no SDIO.
 
 Parts to add:
 

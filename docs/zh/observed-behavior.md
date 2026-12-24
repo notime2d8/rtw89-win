@@ -375,7 +375,7 @@
 <a id="wide-1"></a>
 ### WIDE-1 rtw89 只为 8852B 声明 20、40、80 MHz
 
-- **结论**：rtw89 v7.2 未为 8852B 声明 160 MHz。rtw89 的速率自适应只参考 `sta` 的字段和信道上下文（chanctx）的宽度，因此加宽信道的工作全部在 mac 层完成。
+- **结论**：rtw89 v7.4 未为 8852B 声明 160 MHz。rtw89 的速率自适应只参考 `sta` 的字段和信道上下文（chanctx）的宽度，因此加宽信道的工作全部在 mac 层完成。
 - **依据**：代码推断（上游 `rtw8852b.c`）。板上实测：VHT80 连接工作正常。
 - **影响**：本驱动最宽支持 80 MHz。
 - **代码**：`mac\wide.h`、`mac\wide.c`
@@ -875,9 +875,9 @@
 - **代码**：`mac\agg.c` `mac_agg_rx_frame`、`ba_rx_addba`；`mac\rx.c` `linuxkpi_ieee80211_rx`
 
 <a id="rtw-11"></a>
-### RTW-11 rtw89 v7.2 没有 `mgd_prepare_tx`；`sta` 上传前不得被遍历
+### RTW-11 rtw89 v7.4 没有 `mgd_prepare_tx`；`sta` 上传前不得被遍历
 
-- **结论**：rtw89 v7.2 没有 `mgd_prepare_tx` 和 `mgd_complete_tx`。mac 层的连接流程按 mac80211 的顺序调用 ops 即可。`sta` 先挂入链表、然后调用 `sta_state(NOTEXIST → NONE)` 时，遍历函数须跳过仍处于 NOTEXIST 的 `sta`（mac80211 使用 `uploaded` 标志）。
+- **结论**：rtw89 v7.4 没有 `mgd_prepare_tx` 和 `mgd_complete_tx`。mac 层的连接流程按 mac80211 的顺序调用 ops 即可。`sta` 先挂入链表、然后调用 `sta_state(NOTEXIST → NONE)` 时，遍历函数须跳过仍处于 NOTEXIST 的 `sta`（mac80211 使用 `uploaded` 标志）。
 - **依据**：代码推断（上游源码）。
 - **影响**：不跳过时，rtw89 会取得 `drv_priv` 全为零的 `sta`，造成空指针访问或错误的配置。
 - **代码**：`mac\iface.c` `sta_uploaded`、`__ieee80211_iterate_stations`；`mac\mlme.c`
@@ -1047,7 +1047,7 @@
 <a id="build-1"></a>
 ### BUILD-1 上游 rtw89 用 clang 的 MinGW 目标原样编译
 
-- **结论**：上游 rtw89 的源码不修改任何一行，使用 clang 的 MinGW 目标（`aarch64-w64-mingw32`）加 `-mno-ms-bitfields` 编译。
+- **结论**：上游 rtw89 的源码无需为编译作任何修改，使用 clang 的 MinGW 目标（`aarch64-w64-mingw32`）加 `-mno-ms-bitfields` 编译。
   1. clang-cl（MSVC 目标）能编译通过，但位域布局与 GCC 不同。
   2. 检查栈帧时，为 `buildhal.ps1` 添加 `-ExtraFlags '-Wframe-larger-than=1024'`（内核栈较小）。该选项不在缺省选项中。
   3. `mac\util.c` 与上游 `util.c` 同名。构建脚本按目录为目标文件添加前缀。

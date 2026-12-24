@@ -12,7 +12,7 @@
 ## 要点
 
 - 本项目（非官方）的自有代码按 BSD-3-Clause 授权，版权声明为 `Copyright (c) 2026 Meari`。
-- 上游 rtw89 的 49 个文件原样存放在 `third_party\rtw89\`。这些文件采用 GPL-2.0 OR BSD-3-Clause 双许可，本项目按其中的 BSD-3-Clause 使用。
+- 上游 rtw89 的 50 个文件存放在 `third_party\rtw89\`，修改之处列在其 `README.md` 中。这些文件采用 GPL-2.0 OR BSD-3-Clause 双许可，本项目按其中的 BSD-3-Clause 使用。
 - `compat\include\` 中有 8 个取自 FreeBSD 的头文件，按 BSD-2-Clause 或 BSD-3-Clause 授权。
 - 管制规则数据来自 wireless-regdb 和 Linux `net/wireless/reg.c`，均按 ISC 授权。
 - 固件不在本仓库中。固件按 Realtek 的固件许可再分发：仅允许不经修改的二进制形式，禁止逆向工程。
@@ -59,7 +59,7 @@ BSD-3-Clause 的三项条件（概括，以 [`LICENSE`](../../LICENSE) 原文为
 
 | 部分 | 位置 | 来源和版本 | 许可 | 义务 |
 |---|---|---|---|---|
-| A. 上游 rtw89 | `third_party\rtw89\`（49 个文件） | Linux，标签 v7.2，提交 `8d3ae59288f1e7d58d76558a6ee96d533bc5019f` | GPL-2.0 OR BSD-3-Clause，本项目按 BSD-3-Clause 使用 | 保留文件头和版权声明；以二进制形式再分发时复制 BSD-3-Clause 的声明 |
+| A. 上游 rtw89 | `third_party\rtw89\`（50 个文件） | Linux，标签 v7.4，提交 `87b69755cfd30f028f8f8822a7f1ea88036f7d88` | GPL-2.0 OR BSD-3-Clause，本项目按 BSD-3-Clause 使用 | 保留文件头和版权声明；以二进制形式再分发时复制 BSD-3-Clause 的声明 |
 | B. FreeBSD LinuxKPI 802.11 头文件 | `compat\include\linux\`、`compat\include\net\`（6 个文件） | FreeBSD，提交 `262fa4695d90207b9080f2cc5cb01eccf07fe243` | BSD-2-Clause | 保留文件开头的许可全文；以二进制形式再分发时复制声明 |
 | C. FreeBSD net80211 头文件 | `compat\include\net80211\`（2 个文件） | 同上 | BSD-2-Clause（`ieee80211.h`）；BSD-3-Clause（`ieee80211_radiotap.h`） | 同上 |
 | D. 管制规则数据 | `mac\regdb.h`；`mac\reg.c` 的 `reg_world_builtin` | wireless-regdb 2025.10.07；Linux v7.2 `net/wireless/reg.c` | ISC | 在所有副本中保留版权声明和许可声明 |
@@ -69,13 +69,13 @@ BSD-3-Clause 的三项条件（概括，以 [`LICENSE`](../../LICENSE) 原文为
 <a id="rtw89"></a>
 ## 上游 rtw89
 
-- **来源**：Linux 仓库 `https://github.com/torvalds/linux.git`，标签 v7.2，提交 `8d3ae59288f1e7d58d76558a6ee96d533bc5019f`，路径 `drivers/net/wireless/realtek/rtw89/`。
-- **文件**：`buildhal.ps1` 编译的 26 个 `.c` 文件，加上其包含的 23 个 `.h` 文件，共 49 个。本项目未修改其中任何文件。
+- **来源**：Linux 仓库 `https://github.com/torvalds/linux.git`，标签 v7.4，提交 `87b69755cfd30f028f8f8822a7f1ea88036f7d88`，路径 `drivers/net/wireless/realtek/rtw89/`。
+- **文件**：`buildhal.ps1` 编译的 26 个 `.c` 文件，加上其包含的 24 个 `.h` 文件，共 50 个。后续上游修复和本项目的修改列在该目录的 `README.md` 中。
 - **许可**：每个文件的第一行均为 `SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause`。本项目按 BSD-3-Clause 使用。两份许可原文均位于 `third_party\rtw89\LICENSES\`：[`BSD-3-Clause`](../../third_party/rtw89/LICENSES/BSD-3-Clause) 和 [`GPL-2.0`](../../third_party/rtw89/LICENSES/GPL-2.0)。
 - **版权**：Copyright (c) 2019-2026 Realtek Corporation。各文件的年份见文件头。
 - **其它用法**：`driver\hw.c` 使用了 rtw89 `reg.h` 中的寄存器偏移。
 
-[`third_party\rtw89\README.md`](../../third_party/rtw89/README.md) 列出每个文件的 git blob id。按以下步骤核对文件未被修改。
+[`third_party\rtw89\README.md`](../../third_party/rtw89/README.md) 列出每个文件的 git blob id。按以下步骤核对文件与该列表一致。
 
 在任意电脑上（需要 git），在仓库根目录：
 

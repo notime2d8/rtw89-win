@@ -10,7 +10,7 @@
  *    of the HE basic MCS set, our HE Capabilities element and the AP's station's (mac80211 he.c
  *    ieee80211_he_cap_ie_to_sta_he_cap, mlme.c ieee80211_verify_peer_he_mcs_support/_sta_he_mcs_support).
  * mac\mlme.c fills struct wide_bss while it parses the BSS's elements and turns the results into the channel context
- * and the station's fields. 80 MHz at most: rtw89 v7.2 gives the 8852B 20/40/80 MHz only (rtw8852b.c).
+ * and the station's fields. 80 MHz at most: rtw89 v7.4 gives the 8852B 20/40/80 MHz only (rtw8852b.c).
  * Copyright (c) 2026 Meari
  * SPDX-License-Identifier: BSD-3-Clause
  */

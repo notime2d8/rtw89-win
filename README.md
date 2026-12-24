@@ -78,6 +78,6 @@ This project supplies a driver for the Realtek RTL8852BE (Wi-Fi 6 and Bluetooth)
 <a id="license"></a>
 ## License
 
-- The code of this project uses the BSD-3-Clause license. See [`LICENSE`](LICENSE). The upstream rtw89 is in `third_party\rtw89\` without changes. This project uses it under the BSD-3-Clause license.
+- The code of this project uses the BSD-3-Clause license. See [`LICENSE`](LICENSE). The upstream rtw89 is in `third_party\rtw89\` with a few changes, listed in its `README.md`. This project uses it under the BSD-3-Clause license.
 - For the other third-party parts, see [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES). For an explanation, see [Third-party licenses](docs/en/licenses.md).
 - This repository does not supply the firmware. The firmware uses a Realtek license. See [Firmware files](firmware/README.md).

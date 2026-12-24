@@ -119,7 +119,7 @@
 
 | Term | Chinese | Definition |
 |---|---|---|
-| <a id="upstream-rtw89"></a>upstream rtw89 | 上游 rtw89 | The Realtek 802.11ax driver in Linux kernel v7.2. This project uses it without changes, in `third_party\rtw89\`. |
+| <a id="upstream-rtw89"></a>upstream rtw89 | 上游 rtw89 | The Realtek 802.11ax driver in Linux kernel v7.4. This project uses it with a few changes, in `third_party\rtw89\`. |
 | <a id="driver-layer"></a>driver layer | 驱动层 | `driver\`: the main part of the KMDF driver. It controls PnP, hardware resources, system service wrappers, the diagnostic interface, and the crash loop guard. |
 | <a id="wificx-front-end"></a>WiFiCx front end | WiFiCx 前端 | `wificx\`: the part that processes WDI messages and NetAdapterCx queues. |
 | <a id="mac-layer"></a>mac layer | mac 层 | `mac\`: the part that replaces Linux mac80211 and cfg80211. It contains the 802.11 logic, for example scan, connection, keys, and group owner. |

@@ -12,7 +12,7 @@ This document is an explanation. It is not a legal text. The legal texts are the
 ## Summary
 
 - The code of this project (not official) uses the BSD-3-Clause license. The copyright notice is `Copyright (c) 2026 Meari`.
-- The 49 upstream rtw89 files are in `third_party\rtw89\` without changes. These files have a dual license, GPL-2.0 OR BSD-3-Clause. This project uses them under BSD-3-Clause.
+- The 50 upstream rtw89 files are in `third_party\rtw89\`, with the changes that its `README.md` lists. These files have a dual license, GPL-2.0 OR BSD-3-Clause. This project uses them under BSD-3-Clause.
 - `compat\include\` contains 8 header files from FreeBSD. They use BSD-2-Clause or BSD-3-Clause.
 - The regulatory rules data comes from wireless-regdb and from Linux `net/wireless/reg.c`. Both use the ISC license.
 - The firmware is not in this repository. linux-firmware redistributes the firmware under the Realtek firmware license. This license permits redistribution and use only in binary form, without changes. You must not reverse engineer the firmware.
@@ -59,7 +59,7 @@ This table agrees with sections A to F of [`THIRD_PARTY_NOTICES`](../../THIRD_PA
 
 | Part | Location | Source and version | License | Obligations |
 |---|---|---|---|---|
-| A. Upstream rtw89 | `third_party\rtw89\` (49 files) | Linux, tag v7.2, commit `8d3ae59288f1e7d58d76558a6ee96d533bc5019f` | GPL-2.0 OR BSD-3-Clause; this project uses BSD-3-Clause | Keep the file headers and the copyright notices; for binary redistribution, copy the BSD-3-Clause notice |
+| A. Upstream rtw89 | `third_party\rtw89\` (50 files) | Linux, tag v7.4, commit `87b69755cfd30f028f8f8822a7f1ea88036f7d88` | GPL-2.0 OR BSD-3-Clause; this project uses BSD-3-Clause | Keep the file headers and the copyright notices; for binary redistribution, copy the BSD-3-Clause notice |
 | B. FreeBSD LinuxKPI 802.11 header files | `compat\include\linux\`, `compat\include\net\` (6 files) | FreeBSD, commit `262fa4695d90207b9080f2cc5cb01eccf07fe243` | BSD-2-Clause | Keep the full license text at the start of each file; for binary redistribution, copy the notice |
 | C. FreeBSD net80211 header files | `compat\include\net80211\` (2 files) | Same as above | BSD-2-Clause (`ieee80211.h`); BSD-3-Clause (`ieee80211_radiotap.h`) | Same as above |
 | D. Regulatory rules data | `mac\regdb.h`; `reg_world_builtin` in `mac\reg.c` | wireless-regdb 2025.10.07; Linux v7.2 `net/wireless/reg.c` | ISC | Keep the copyright notice and the license notice in all copies |
@@ -69,13 +69,13 @@ This table agrees with sections A to F of [`THIRD_PARTY_NOTICES`](../../THIRD_PA
 <a id="rtw89"></a>
 ## Upstream rtw89
 
-- **Source**: The Linux repository `https://github.com/torvalds/linux.git`, tag v7.2, commit `8d3ae59288f1e7d58d76558a6ee96d533bc5019f`, path `drivers/net/wireless/realtek/rtw89/`.
-- **Files**: The 26 `.c` files that `buildhal.ps1` compiles, and the 23 `.h` files that they include, 49 files in total. This project does not change any of these files.
+- **Source**: The Linux repository `https://github.com/torvalds/linux.git`, tag v7.4, commit `87b69755cfd30f028f8f8822a7f1ea88036f7d88`, path `drivers/net/wireless/realtek/rtw89/`.
+- **Files**: The 26 `.c` files that `buildhal.ps1` compiles, and the 24 `.h` files that they include, 50 files in total. Later upstream fixes and the changes of this project are listed in the `README.md` there.
 - **License**: The first line of each file is `SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause`. This project uses the files under BSD-3-Clause. The two license texts are in `third_party\rtw89\LICENSES\`: [`BSD-3-Clause`](../../third_party/rtw89/LICENSES/BSD-3-Clause) and [`GPL-2.0`](../../third_party/rtw89/LICENSES/GPL-2.0).
 - **Copyright**: Copyright (c) 2019-2026 Realtek Corporation. For the year of each file, see the file header.
 - **Other use**: `driver\hw.c` uses register offsets from the rtw89 `reg.h`.
 
-[`third_party\rtw89\README.md`](../../third_party/rtw89/README.md) lists the git blob id of each file. Use this procedure to make sure that the files are not changed.
+[`third_party\rtw89\README.md`](../../third_party/rtw89/README.md) lists the git blob id of each file. Use this procedure to make sure that the files match this list.
 
 On a computer with git, in the root directory of the repository:
 

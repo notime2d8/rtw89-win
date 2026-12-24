@@ -10,7 +10,7 @@
 ## Summary
 
 1. The Wi-Fi driver `rtw89win.sys` has five parts: the driver layer, the WiFiCx front end, the mac layer, upstream rtw89, and the compatibility layer. The Bluetooth filter driver `rtkbtflt.sys` is a separate driver.
-2. This project does not change one line of upstream rtw89 (Linux v7.2). The mac layer calls upstream rtw89 through the Linux mac80211 interface `ieee80211_ops`.
+2. Upstream rtw89 is Linux v7.4 with later upstream fixes and a few changes of this project, listed in `third_party\rtw89\README.md`. The mac layer calls upstream rtw89 through the Linux mac80211 interface `ieee80211_ops`.
 3. The mac layer replaces Linux mac80211 and cfg80211. The mac layer contains the 802.11 logic, for example scan, connection, keys, and group owner.
 4. The WiFiCx front end only converts WDI messages and NetAdapterCx queues into calls to the mac layer. It does not make 802.11 frames, and it does not call rtw89 directly.
 5. clang compiles the Linux side (rtw89, compatibility layer, mac layer). MSVC compiles the Windows side (driver layer, WiFiCx front end). The linker puts the two sides into one `.sys` file.
@@ -32,7 +32,7 @@ The Wi-Fi driver has five layers. In the diagram, the items on the left of each 
                           | rtw_linux_* (glue.h)      ^ callbacks (glue.h)
  mac layer            mac\                 C, clang
                           | ieee80211_ops              ^ linuxkpi_ieee80211_*
- upstream rtw89       third_party\rtw89\   C, clang, not changed
+ upstream rtw89       third_party\rtw89\   C, clang, few changes
                           | Linux kernel API
  compatibility layer  compat\              C, clang
                           | rtwk_* (os.h)              ^ rtw_linux_isr and others (glue.h)
@@ -66,7 +66,7 @@ Wi-Fi and Bluetooth have only one connection: coexistence. The rtw89 btc module 
 | Driver layer | `driver\` | C, MSVC | `DriverEntry`, PnP and power callbacks; map BAR2; connect the INTx interrupt; DMA adapter and DMA heap; implement `rtwk_*`; read the settings; diagnostic interface; crash loop guard; driver log; AES with CNG | No 802.11 logic; does not parse WDI messages |
 | WiFiCx front end | `wificx\` | C++, MSVC | WiFiCx device and network adapter objects; capability report; dispatch, parse, and generate WDI messages (`WificxTLVGenParse.lib`); NetAdapterCx TX and RX queues; port state | Does not make 802.11 frames; does not call rtw89 directly |
 | mac layer | `mac\` | C, clang | Call rtw89 with the sequence and lock rules of mac80211; scan, authentication, association; keys, privacy exemptions, CCMP header and PN; protected management frames (PMF); SAE frame TX and RX; block ack sessions and reorder; regulatory rules, power save, channel width; group owner; state recovery after system error recovery (SER) | Does not use Windows APIs directly (only through `os.h`); does not do the SAE calculations or the 4-way handshake (Windows does them) |
-| Upstream rtw89 | `third_party\rtw89\` | C, clang | Chip initialization, firmware download, DMA rings, H2C/C2H, firmware scan, rate control, coexistence, power save (rtw89 LPS and IPS), SER detection and recovery, security CAM | This project does not change any file in it |
+| Upstream rtw89 | `third_party\rtw89\` | C, clang | Chip initialization, firmware download, DMA rings, H2C/C2H, firmware scan, rate control, coexistence, power save (rtw89 LPS and IPS), SER detection and recovery, security CAM | Few changes of this project, listed in its `README.md` |
 | Compatibility layer | `compat\` | C, clang | The subset of the Linux API that rtw89 uses; FreeBSD LinuxKPI 802.11 headers; entry points such as `rtw_linux_init` and `rtw_linux_probe`; INTx mask | No 802.11 logic |
 | Bluetooth filter driver | `bt\rtkbtflt\` | C, MSVC | Download the Bluetooth patch to the Bluetooth controller before BTHUSB starts | Does not process Wi-Fi; does not change other parts of the Windows Bluetooth stack |
 
@@ -312,7 +312,7 @@ driver\*.c + wificx\*.cpp + rtw89hal.lib + WificxTLVGenParse.lib + libcntpr.lib 
 
 | Decision | Reason | Cost or limit |
 |---|---|---|
-| Do not change one line of upstream rtw89 | You can replace the full directory at an upgrade. The interface between the layers is the mac80211 `ieee80211_ops`. | The mac layer and the compatibility layer must copy Linux details, for example the `sk_buff` layout ([HS-18](observed-behavior.md#hs-18)). |
+| Change upstream rtw89 only for faults, and list each change | At an upgrade, you replace the full directory and apply the listed changes again. The interface between the layers is the mac80211 `ieee80211_ops`. | The mac layer and the compatibility layer must copy Linux details, for example the `sk_buff` layout ([HS-18](observed-behavior.md#hs-18)). |
 | Write a custom mac layer | Windows has no mac80211. With WiFiCx, the driver must do authentication and association. mac80211 uses the GPL. FreeBSD LinuxKPI shows that this method works. | This project maintains all 802.11 logic. This project implements only the necessary parts (see [Porting guide](porting.md#mac-assumptions)). |
 | Use the BSD headers from FreeBSD LinuxKPI, not the GPL headers from Linux. Mark the changes with `rtw89win:`. | The full project can use BSD-3-Clause. | Some definitions in the FreeBSD headers are different from the Linux headers, for example `ieee80211_hdrlen` ([WIDE-6](observed-behavior.md#wide-6)). |
 | Use the clang MinGW target with `-mno-ms-bitfields` | rtw89 uses GNU extensions. Bit fields must use the GCC layout. The ABI is the same as MSVC. | The build needs two toolchains. |
@@ -349,7 +349,7 @@ driver\*.c + wificx\*.cpp + rtw89hal.lib + WificxTLVGenParse.lib + libcntpr.lib 
 | `compat\` | Compatibility layer: `glue.c` (entry points); `device.c` (PCI, interrupts, DMA, firmware); `skbuff.c`; `netdev.c` (NAPI); `workqueue.c`; `rcu.c`; `printk.c`; `lib.c`; `rtw89info.c` (reads the internal rtw89 state for diagnosis) |
 | `compat\include\rtw\` | Interface headers of this project: `glue.h`, `os.h`, `base.h`, `bus.h`, `skbuff.h`, and others |
 | `compat\include\linux\`, `asm\`, `sys\`, `net\`, `net80211\` | Linux API headers; 6 of the 802.11 headers come from FreeBSD LinuxKPI and 2 from FreeBSD net80211 (commit in `compat\FREEBSD_REV`) |
-| `third_party\rtw89\` | The 49 upstream rtw89 files (v7.2 plus later upstream fixes), two licenses, `README.md` (source and the blob id of each file) |
+| `third_party\rtw89\` | The 50 rtw89 files (v7.4 plus later upstream fixes and changes of this project), two licenses, `README.md` (source and the blob id of each file) |
 | `bt\rtkbtflt\` | Bluetooth filter driver, INF, and scripts for build, installation, uninstallation, status, and rollback |
 | `bt\rtkbtfw\` | Source code and host test of `epatch.c` and `rtkbtfw.exe` |
 | `tools\` | Scripts in the driver package: `install-rtw89win.ps1`, `uninstall-rtw89win.ps1`, `rtwdiag.ps1`, `rollback-rtw89win.sh` |

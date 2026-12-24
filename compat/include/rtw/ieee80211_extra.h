@@ -1,5 +1,5 @@
 /*
- * rtw89win: 802.11 / mac80211 definitions that rtw89 (Linux v7.2) uses and the FreeBSD LinuxKPI headers do not
+ * rtw89win: 802.11 / mac80211 definitions that rtw89 (Linux v7.4) uses and the FreeBSD LinuxKPI headers do not
  * have. Values are from IEEE Std 802.11-2024 and the radiotap specification; the interfaces follow mac80211.
  * Included at the end of net/mac80211.h.
  * Copyright (c) 2026 Meari

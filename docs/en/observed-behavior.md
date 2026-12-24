@@ -375,7 +375,7 @@ Other conventions:
 <a id="wide-1"></a>
 ### WIDE-1 rtw89 declares only 20, 40, and 80 MHz for the 8852B
 
-- **Finding**: rtw89 v7.2 does not declare 160 MHz for the 8852B. The rtw89 rate adaptation uses only the `sta` fields and the width of the channel context (chanctx). For this reason, the mac layer does all the work for wider channels.
+- **Finding**: rtw89 v7.4 does not declare 160 MHz for the 8852B. The rtw89 rate adaptation uses only the `sta` fields and the width of the channel context (chanctx). For this reason, the mac layer does all the work for wider channels.
 - **Evidence**: Inferred from code (upstream `rtw8852b.c`). Verified on hardware: VHT80 connections operate correctly.
 - **Effect**: The maximum width of this driver is 80 MHz.
 - **Code**: `mac\wide.h`, `mac\wide.c`
@@ -877,9 +877,9 @@ Other conventions:
 - **Code**: `mac\agg.c` `mac_agg_rx_frame`, `ba_rx_addba`; `mac\rx.c` `linuxkpi_ieee80211_rx`
 
 <a id="rtw-11"></a>
-### RTW-11 rtw89 v7.2 has no `mgd_prepare_tx`; do not iterate a `sta` before it is uploaded
+### RTW-11 rtw89 v7.4 has no `mgd_prepare_tx`; do not iterate a `sta` before it is uploaded
 
-- **Finding**: rtw89 v7.2 does not have `mgd_prepare_tx` or `mgd_complete_tx`. The connection procedure of the mac layer can call the ops in the mac80211 sequence. The mac layer adds the `sta` to the list before it calls `sta_state(NOTEXIST → NONE)`. For this reason, the iteration functions must skip a `sta` that is still in NOTEXIST (mac80211 uses the `uploaded` flag).
+- **Finding**: rtw89 v7.4 does not have `mgd_prepare_tx` or `mgd_complete_tx`. The connection procedure of the mac layer can call the ops in the mac80211 sequence. The mac layer adds the `sta` to the list before it calls `sta_state(NOTEXIST → NONE)`. For this reason, the iteration functions must skip a `sta` that is still in NOTEXIST (mac80211 uses the `uploaded` flag).
 - **Evidence**: Inferred from code (the upstream source code).
 - **Effect**: If the functions do not skip it, rtw89 receives a `sta` with `drv_priv` all zero. This causes a null pointer access or an incorrect configuration.
 - **Code**: `mac\iface.c` `sta_uploaded`, `__ieee80211_iterate_stations`; `mac\mlme.c`
@@ -1051,7 +1051,7 @@ Other conventions:
 <a id="build-1"></a>
 ### BUILD-1 clang compiles the upstream rtw89 without changes for the MinGW target
 
-- **Finding**: This project does not change one line of the upstream rtw89 source code. clang compiles it for the MinGW target (`aarch64-w64-mingw32`) with `-mno-ms-bitfields`.
+- **Finding**: The upstream rtw89 source code needs no change to compile. clang compiles it for the MinGW target (`aarch64-w64-mingw32`) with `-mno-ms-bitfields`.
   1. clang-cl (MSVC target) can compile the code, but its bit-field layout is different from GCC.
   2. To check stack frames, add `-ExtraFlags '-Wframe-larger-than=1024'` to `buildhal.ps1` (the kernel stack is small). This option is not in the default options.
   3. `mac\util.c` has the same name as the upstream `util.c`. For this reason, the build script adds a directory prefix to the object file names.
