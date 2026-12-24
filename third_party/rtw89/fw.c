@@ -10056,9 +10056,15 @@ static int rtw89_hw_scan_update_probe_req(struct rtw89_dev *rtwdev,
 	struct sk_buff *skb;
 	int ret;
 
-	ret = rtw89_hw_scan_append_wildcard_probe_req(rtwdev, rtwvif_link, mac_addr, false);
-	if (ret)
-		return ret;
+	/* Only the scan command of Wi-Fi 7 chips names these packets. For the
+	 * others they would just cost time, and a failure would end the scan.
+	 */
+	if (rtwdev->chip->chip_gen == RTW89_CHIP_BE) {
+		ret = rtw89_hw_scan_append_wildcard_probe_req(rtwdev, rtwvif_link,
+							      mac_addr, false);
+		if (ret)
+			return ret;
+	}
 
 	for (i = 0; i < num; i++) {
 		skb = ieee80211_probereq_get(rtwdev->hw, mac_addr,
