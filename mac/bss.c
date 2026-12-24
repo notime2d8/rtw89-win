@@ -370,9 +370,12 @@ void mac_bss_rx (struct ieee80211_hw *hw, struct sk_buff *skb)
 	}
 }
 
-/* A beacon or probe response of this BSS arrived within max_age_ns. NO_IR forbids initiating radiation, not
-   answering: a client may authenticate and associate with a BSS it currently hears on a NO_IR (or radar) channel. */
-bool mac_bss_heard (const u8 *bssid, u64 max_age_ns)
+/* A beacon or probe response of this BSS arrived within max_age_ns on this channel. NO_IR forbids initiating
+   radiation, not answering: a client may authenticate and associate with a BSS it currently hears on a NO_IR (or
+   radar) channel. The channel is part of the question: the table has one entry for a BSSID, with the channel it was
+   last heard on, and a BSS that has moved (radar, or an access point that changed channel) was not heard on the
+   passive channel the candidate still names. */
+bool mac_bss_heard (const u8 *bssid, u8 band, u8 channel, u64 max_age_ns)
 {
 	u64 now = ktime_get_ns();
 	bool heard = false;
@@ -380,7 +383,7 @@ bool mac_bss_heard (const u8 *bssid, u64 max_age_ns)
 	spin_lock_bh(&bss.lock);
 	for (struct bss_entry *e = bss.e; e < bss.e + BSS_MAX; e++) {
 		if (e->used && ether_addr_equal(e->pub.bssid, bssid)) {
-			heard = now - e->last_ns <= max_age_ns;
+			heard = e->pub.band == band && e->pub.channel == channel && now - e->last_ns <= max_age_ns;
 			break;
 		}
 	}

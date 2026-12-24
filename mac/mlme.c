@@ -1356,7 +1356,7 @@ static int mlme_prep (struct mac_hw *mh)
 	/* a client may answer a BSS it hears on a passive channel: NO_IR forbids initiating radiation, not answering
 	   (and a client does no radar detection) */
 	if ((c->chan->flags & (IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_RADAR)) &&
-	    !mac_bss_heard(cand->bssid, (u64)MLME_HEARD_MS * NSEC_PER_MSEC)) {
+	    !mac_bss_heard(cand->bssid, cand->band, cand->channel, (u64)MLME_HEARD_MS * NSEC_PER_MSEC)) {
 		pr_warn("mac: connect: %pM on passive channel %u not heard in the last %u s", cand->bssid,
 			cand->channel, MLME_HEARD_MS / 1000);
 		return RTW_ASSOC_NO_CHANNEL;

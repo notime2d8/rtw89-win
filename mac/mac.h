@@ -638,7 +638,7 @@ long rtw89info_btc_dump (void *drv, char *buf, size_t len);
 
 /* bss.c */
 void mac_bss_rx (struct ieee80211_hw *hw, struct sk_buff *skb);
-bool mac_bss_heard (const u8 *bssid, u64 max_age_ns);
+bool mac_bss_heard (const u8 *bssid, u8 band, u8 channel, u64 max_age_ns);
 void mac_bss_clear (void);
 void mac_bss_new_session (void);
 u32 mac_bss_count (void);
