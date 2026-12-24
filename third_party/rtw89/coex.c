@@ -9220,8 +9220,8 @@ void _run_coex(struct rtw89_dev *rtwdev, enum btc_reason_and_action reason)
 	struct rtw89_btc_cx *cx = &btc->cx;
 	struct rtw89_btc_wl_info *wl = &btc->cx.wl;
 	struct rtw89_btc_bt_info *bt = &btc->cx.bt0;
-	u8 mode = btc->dm.tdd_bind.wl_link_mode;
 	u8 mode_v0 = BTC_WLINK_V0_OTHER;
+	u8 mode;
 	bool has_2ghz;
 
 	lockdep_assert_wiphy(rtwdev->hw->wiphy);
@@ -9229,8 +9229,8 @@ void _run_coex(struct rtw89_dev *rtwdev, enum btc_reason_and_action reason)
 	dm->run_reason = reason;
 	_update_dm_step(rtwdev, reason);
 
-	rtw89_debug(rtwdev, RTW89_DBG_BTC, "[BTC], %s(): reason=%d, mode=%d\n",
-		    __func__, reason, mode);
+	rtw89_debug(rtwdev, RTW89_DBG_BTC, "[BTC], %s(): reason=%d\n",
+		    __func__, reason);
 	rtw89_debug(rtwdev, RTW89_DBG_BTC, "[BTC], %s(): wl_only=%d, bt_only=%d\n",
 		    __func__, dm->wl_only, dm->bt_only);
 
@@ -9279,6 +9279,8 @@ void _run_coex(struct rtw89_dev *rtwdev, enum btc_reason_and_action reason)
 	bt->scan_rx_low_pri = false;
 
 	_set_coex_binding(rtwdev);
+	/* read it after the binding was worked out, not the last run's */
+	mode = dm->tdd_bind.wl_link_mode;
 	_update_btc_state_map(rtwdev);
 
 	dm->freerun_chk = _check_freerun(rtwdev); /* check if meet freerun */
