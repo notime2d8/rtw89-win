@@ -9547,6 +9547,11 @@ void rtw89_btc_ntfy_init(struct rtw89_dev *rtwdev, u8 mode)
 	wl->status.map.rf_off = mode == BTC_MODE_WLOFF ? 1 : 0;
 	dm->vid = rtwdev->custid;
 	btc->ctrl.always_freerun = mode == BTC_MODE_COTX;
+	/* fcxctrl 0 and 1: the start command says "ignore Bluetooth", as v7.2
+	 * always sent it. The driver itself uses the flag for the Tx limit, so
+	 * it is taken back after the command.
+	 */
+	btc->ctrl.igno_bt = btc->ver->fcxctrl <= 1;
 
 	if (!wl->status.map.init_ok) {
 		rtw89_debug(rtwdev, RTW89_DBG_BTC,
@@ -9587,6 +9592,7 @@ void rtw89_btc_ntfy_init(struct rtw89_dev *rtwdev, u8 mode)
 	rtw89_btc_fw_set_slots(rtwdev);
 	_fw_set_drv_info(rtwdev, CXDRVINFO_INIT);
 	_fw_set_drv_info(rtwdev, CXDRVINFO_CTRL);
+	btc->ctrl.igno_bt = false;
 
 	_run_coex(rtwdev, BTC_RSN_NTFY_INIT);
 }
