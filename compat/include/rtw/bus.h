@@ -37,6 +37,12 @@ void *devm_kmalloc (struct device *d, size_t n, gfp_t f);
 #define devm_kzalloc(d, n, f)           devm_kmalloc(d, n, (f) | __GFP_ZERO)
 #define devm_kcalloc(d, n, s, f)        devm_kzalloc(d, (n) * (s), f)
 #define devm_kmalloc_array(d, n, s, f)  devm_kmalloc(d, (n) * (s), f)
+/* Linux 7.3 typed devm helpers; gfp defaults to GFP_KERNEL as in mem.h */
+#define devm_kzalloc_obj(d, P, ...)     ((typeof(P) *)devm_kzalloc(d, sizeof(P), __rtw_default_gfp(__VA_ARGS__)))
+#define devm_kzalloc_objs(d, P, N, ...) ((typeof(P) *)devm_kzalloc(d, size_mul(sizeof(P), N), \
+								   __rtw_default_gfp(__VA_ARGS__)))
+#define devm_kzalloc_flex(d, P, FAM, N, ...) ((typeof(P) *)devm_kzalloc(d, struct_size_t(typeof(P), FAM, N), \
+									__rtw_default_gfp(__VA_ARGS__)))
 void *devm_kmemdup (struct device *d, const void *s, size_t n, gfp_t f);
 void devm_kfree (struct device *d, const void *p);
 void devres_release_all (struct device *d);
@@ -54,6 +60,12 @@ void rtw_dev_printk (int level, const struct device *d, const char *fmt, ...);
 #define dev_warn_ratelimited(d, fmt, ...) dev_warn(d, fmt, ##__VA_ARGS__)
 #define dev_info_ratelimited(d, fmt, ...) dev_info(d, fmt, ##__VA_ARGS__)
 #define dev_err_probe(d, err, fmt, ...) ({ dev_err(d, fmt, ##__VA_ARGS__); (err); })
+
+/* ---- LEDs: only the types in struct rtw89_led; CONFIG_RTW89_LEDS is off (no led.c) ---- */
+enum led_brightness { LED_OFF = 0, LED_ON = 1, LED_HALF = 127, LED_FULL = 255 };
+struct led_classdev { const char *name; enum led_brightness brightness; };
+struct mc_subled { unsigned int color_index, brightness, intensity, channel; };
+struct led_classdev_mc { struct led_classdev led_cdev; unsigned int num_colors; struct mc_subled *subled_info; };
 
 /* ---- power management ---- */
 struct dev_pm_ops {
@@ -128,6 +140,8 @@ void enable_irq (unsigned int irq);
 #define PCI_VENDOR_ID_REALTEK           0x10ec
 #define PCI_VENDOR_ID_INTEL             0x8086
 #define PCI_VENDOR_ID_ASMEDIA           0x1b21
+#define PCI_VENDOR_ID_SPACEMIT          0x201f
+#define PCI_DEVICE_ID_SPACEMIT_K3       0x0002
 #define PCI_DEVICE(v, d)                .vendor = (v), .device = (d), .subvendor = PCI_ANY_ID, .subdevice = PCI_ANY_ID
 #define PCI_DEVICE_SUB(v, d, sv, sd)    .vendor = (v), .device = (d), .subvendor = (sv), .subdevice = (sd)
 struct pci_device_id {
@@ -175,6 +189,8 @@ int pci_read_config_dword (const struct pci_dev *p, int where, u32 *val);
 int pci_write_config_byte (const struct pci_dev *p, int where, u8 val);
 int pci_write_config_word (const struct pci_dev *p, int where, u16 val);
 int pci_write_config_dword (const struct pci_dev *p, int where, u32 val);
+void pci_clear_and_set_config_dword (const struct pci_dev *p, int where, u32 clear, u32 set);
+static inline void pci_d3cold_disable (struct pci_dev *p) { (void)p; }
 int pcie_capability_read_word (struct pci_dev *p, int pos, u16 *val);
 int pcie_capability_read_dword (struct pci_dev *p, int pos, u32 *val);
 int pcie_capability_write_word (struct pci_dev *p, int pos, u16 val);

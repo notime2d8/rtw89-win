@@ -303,6 +303,7 @@ static inline u32 ror32 (u32 w, unsigned int s) { return (w >> (s & 31)) | (w <<
 #define FIELD_MAX(mask)         ((typeof(mask))((mask) >> __bf_shf(mask)))
 #define FIELD_FIT(mask, val)    (!((((typeof(mask))(val)) << __bf_shf(mask)) & ~(mask)))
 #define FIELD_PREP(mask, val)   (((typeof(mask))(val) << __bf_shf(mask)) & (mask))
+#define FIELD_PREP_CONST(mask, val) (((val) * ((mask) & -(mask))) & (mask))  /* constant expression, for initializers */
 #define FIELD_GET(mask, reg)    ((typeof(mask))(((reg) & (mask)) >> __bf_shf(mask)))
 #define FIELD_MODIFY(mask, reg, val) (*(reg) = (*(reg) & ~(mask)) | FIELD_PREP(mask, val))
 #define FIELD_GET_SIGNED(mask, reg) \

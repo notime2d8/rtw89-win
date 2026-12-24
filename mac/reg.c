@@ -335,6 +335,7 @@ static void reg_pick (struct mac_hw *mh, struct reg_set *s, u8 *src, int *initia
 	}
 }
 
+/* The caller does not hold wiphy->mtx; the notifier runs with it held (rtw89 of Linux 7.4 no longer takes it itself). */
 static void reg_call_notifier (struct wiphy *wiphy, const char *alpha2, int initiator)
 {
 	struct regulatory_request req;
@@ -345,7 +346,9 @@ static void reg_call_notifier (struct wiphy *wiphy, const char *alpha2, int init
 	req.alpha2[0] = alpha2[0];
 	req.alpha2[1] = alpha2[1];
 	req.initiator = initiator;
+	wiphy_lock(wiphy);
 	wiphy->reg_notifier(wiphy, &req);
+	wiphy_unlock(wiphy);
 }
 
 /* Applies what the sources say now, if that changed. On the hw work queue, without wiphy->mtx. */
@@ -395,7 +398,7 @@ static void reg_work (struct work_struct *w)
 	if (lost)
 		pr_warn("mac: regulatory: channel %u (%u MHz) is not usable under %c%c; leaving the BSS", lost, lost_mhz,
 			alpha2[0], alpha2[1]);
-	/* rtw89 picks its TX power tables (and policies) for the country; it takes wiphy->mtx itself */
+	/* rtw89 picks its TX power tables (and policies) for the country */
 	reg_call_notifier(wiphy, alpha2, initiator);
 }
 

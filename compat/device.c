@@ -74,6 +74,15 @@ int pci_write_config_byte (const struct pci_dev *p, int where, u8 val) { return 
 int pci_write_config_word (const struct pci_dev *p, int where, u16 val) { return cfg_write(p, where, &val, 2); }
 int pci_write_config_dword (const struct pci_dev *p, int where, u32 val) { return cfg_write(p, where, &val, 4); }
 
+void pci_clear_and_set_config_dword (const struct pci_dev *p, int where, u32 clear, u32 set)
+{
+	u32 val;
+
+	if (pci_read_config_dword(p, where, &val))
+		return;
+	pci_write_config_dword(p, where, (val & ~clear) | set);
+}
+
 int pci_find_capability (struct pci_dev *p, int cap)
 {
 	u8 pos = 0;

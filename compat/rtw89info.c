@@ -21,7 +21,7 @@ void rtw89info_radio (void *drv, struct rtw_radio_info *info)
 	struct rtw89_dev *rtwdev = drv;
 	const struct rtw89_regd *regd = rtwdev->regulatory.regd;
 	struct rtw89_btc *btc = &rtwdev->btc;
-	struct rtw89_btc_bt_info *bt = &btc->cx.bt;
+	struct rtw89_btc_bt_info *bt = &btc->cx.bt0;
 	struct rtw89_btc_bt_link_info *bl = &bt->link_info;
 	struct rtw89_btc_dm *dm = &btc->dm;
 	int i;
@@ -41,9 +41,9 @@ void rtw89info_radio (void *drv, struct rtw_radio_info *info)
 			  (test_bit(RTW89_FLAG_INACTIVE_PS, rtwdev->flags) ? RTW_RF_INACTIVE_PS : 0) |
 			  (test_bit(RTW89_FLAG_RUNNING, rtwdev->flags) ? RTW_RF_RUNNING : 0);
 
-	info->btc_lps = btc->lps;
+	info->btc_lps = btc->btc_ctrl_lps;
 	info->bt_enable = bt->enable.now;
-	info->bt_profile_cnt = bl->profile_cnt.now;
+	info->bt_profile_cnt = bl->link_cnt.now;
 	info->bt_profiles = (bl->hfp_desc.exist ? RTW_BT_PROFILE_HFP : 0) | (bl->hid_desc.exist ? RTW_BT_PROFILE_HID : 0) |
 			    (bl->a2dp_desc.exist ? RTW_BT_PROFILE_A2DP : 0) | (bl->pan_desc.exist ? RTW_BT_PROFILE_PAN : 0);
 	info->bt_fw_ver = bt->ver_info.fw;
@@ -52,19 +52,11 @@ void rtw89info_radio (void *drv, struct rtw_radio_info *info)
 	info->btc_run_reason = dm->run_reason;
 	info->btc_run_action = dm->run_action;
 	memcpy(info->btc_tdma, &dm->tdma_now, min(sizeof(info->btc_tdma), sizeof(dm->tdma_now)));
-	if (btc->ver && btc->ver->fcxinit == 7) {
-		info->ant_type = btc->mdinfo.md_v7.ant.type;
-		info->ant_num = btc->mdinfo.md_v7.ant.num;
-		info->ant_isolation = btc->mdinfo.md_v7.ant.isolation;
-		info->ant_single_pos = btc->mdinfo.md_v7.ant.single_pos;
-		info->ant_btg_pos = btc->mdinfo.md_v7.ant.btg_pos;
-	} else {
-		info->ant_type = btc->mdinfo.md.ant.type;
-		info->ant_num = btc->mdinfo.md.ant.num;
-		info->ant_isolation = btc->mdinfo.md.ant.isolation;
-		info->ant_single_pos = btc->mdinfo.md.ant.single_pos;
-		info->ant_btg_pos = btc->mdinfo.md.ant.btg_pos;
-	}
+	info->ant_type = btc->mdinfo.ant.type;
+	info->ant_num = btc->mdinfo.ant.num;
+	info->ant_isolation = btc->mdinfo.ant.isolation;
+	info->ant_single_pos = btc->mdinfo.ant.single_pos;
+	info->ant_btg_pos = btc->mdinfo.ant.btg_pos;
 	info->wl_only = dm->wl_only;
 	info->bt_only = dm->bt_only;
 	info->freerun = dm->freerun;
@@ -72,8 +64,8 @@ void rtw89info_radio (void *drv, struct rtw_radio_info *info)
 	info->btc_h2c = btc->fwinfo.cnt_h2c;
 	info->btc_h2c_fail = btc->fwinfo.cnt_h2c_fail;
 	info->btc_fw_reports = btc->fwinfo.event[BTF_EVNT_RPT];
-	info->bt_info_updates = btc->cx.cnt_bt[BTC_BCNT_INFOUPDATE];
-	info->bt_scbd_updates = btc->cx.cnt_bt[BTC_BCNT_SCBDUPDATE];
+	info->bt_info_updates = bt->bcnt[BTC_BCNT_INFOUPDATE];
+	info->bt_scbd_updates = bt->bcnt[BTC_BCNT_SCBDUPDATE];
 	info->btc_runs = dm->cnt_dm[BTC_DCNT_RUN];
 	for (i = 0; i < BTC_NCNT_NUM; i++)
 		info->btc_notify[i] = dm->cnt_notify[i];
