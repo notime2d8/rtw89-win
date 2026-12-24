@@ -10761,7 +10761,12 @@ void rtw89_btc_c2h_handle(struct rtw89_dev *rtwdev, struct sk_buff *skb,
 		rtw89_debug(rtwdev, RTW89_DBG_BTC,
 			    "[BTC], handle C2H BT%d SCBD with data 0x%08x\n",
 			    bid, bt->scbd_c2h);
-		_update_bt_scbd(rtwdev, bid, true);
+		/* Only chips that go through the firmware for the scoreboard are
+		 * known to carry the value here. The others, whatever their
+		 * command versions, read the register, as v7.2 did.
+		 */
+		_update_bt_scbd(rtwdev, bid,
+				!!(rtwdev->chip->para_ver & BTC_FEAT_H2C_MACRO));
 		_run_coex(rtwdev, BTC_RSN_UPDATE_BT_SCBD);
 		break;
 	case BTF_EVNT_BT_PSD:
