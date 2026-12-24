@@ -8049,6 +8049,37 @@ static void _modify_role_link_mode(struct rtw89_dev *rtwdev, u8 hw_band)
 		    id_to_linkmode(*link_mode), wl_rinfo->mrole_type);
 }
 
+/* The role commands with fwlrole 0, 1 and 2 carry the number of linked roles.
+ * An AP or GO without a client does not count, as in _modify_role_link_mode().
+ */
+static void _sync_wl_connect_cnt(struct rtw89_dev *rtwdev)
+{
+	struct rtw89_btc_wl_role_info *r = &rtwdev->btc.cx.wl.role_info;
+	u8 cnt = 0;
+	int i, j;
+
+	for (i = 0; i < RTW89_BE_BTC_WL_MAX_ROLE_NUMBER; i++)
+		for (j = 0; j < RTW89_MAC_NUM; j++)
+			if (r->rlink[i][j].active && r->rlink[i][j].connected)
+				cnt++;
+
+	switch (r->link_mode[RTW89_MAC_0]) {
+	case BTC_WLINK_NOLINK:
+		cnt = 0;
+		break;
+	case BTC_WLINK_STA:
+	case BTC_WLINK_AP:
+	case BTC_WLINK_GO:
+	case BTC_WLINK_GC:
+		cnt = min_t(u8, cnt, 1);
+		break;
+	default:
+		break;
+	}
+
+	r->connect_cnt = cnt;
+}
+
 static void _update_wl_info(struct rtw89_dev *rtwdev, struct rtw89_btc_wl_link_info *wl_linfo)
 {
 	struct rtw89_btc *btc = &rtwdev->btc;
@@ -8154,6 +8185,7 @@ static void _update_wl_info(struct rtw89_dev *rtwdev, struct rtw89_btc_wl_link_i
 
 	_modify_role_link_mode(rtwdev, rlink_id);
 	_sync_wl_link_mode_v0(rtwdev);
+	_sync_wl_connect_cnt(rtwdev);
 
 	if (wl_rinfo->link_mode[rlink_id] != link_mode_ori) {
 		wl_rinfo->link_mode_chg = 1;
