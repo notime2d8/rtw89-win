@@ -532,6 +532,18 @@ void mac_pmf_conn_end (struct mac_hw *mh)
 	wiphy_delayed_work_cancel(mh->hw.wiphy, &mh->conn.saq_timer);
 }
 
+/* The MPDU clear (len bytes) says the hardware decrypted its body: does the MIC in it belong to that body? f (scratch,
+   the same length) gets the frame if so. */
+static bool pmf_hw_opened (const u8 *tk, u8 *f, const u8 *clear, unsigned int len)
+{
+	memcpy(f, clear, len);
+	if (pmf_ccmp_seal(tk, f, len - MAC_HDR_LEN - CCMP_HDR_LEN - CCMP_MIC_LEN) ||
+	    pmf_memneq(f + len - CCMP_MIC_LEN, clear + len - CCMP_MIC_LEN, CCMP_MIC_LEN))
+		return false;
+	memcpy(f, clear, len);
+	return true;
+}
+
 /* ---- RX (mlme.c mlme_rx, wiphy->mtx held) ---- */
 /* A protected unicast frame: decrypted with the pairwise key, PN checked; CCMP header and MIC off, Protected bit
    cleared. true to go on with it. */
@@ -539,7 +551,7 @@ static bool pmf_rx_protected (struct mac_hw *mh, struct sk_buff *skb)
 {
 	struct mac_conn *c = &mh->conn;
 	const struct ieee80211_rx_status *rs = IEEE80211_SKB_RXCB(skb);
-	u8 *f = skb->data;
+	u8 *f = skb->data, *clear = NULL;
 	unsigned int len = skb->len;
 	u16 fc = get_unaligned_le16(f), stype = fc & IEEE80211_FCTL_STYPE;
 	struct mac_key *k;
@@ -566,11 +578,21 @@ static bool pmf_rx_protected (struct mac_hw *mh, struct sk_buff *skb)
 			MAC_COUNT(mgmt_dropped_replay);
 		return false;
 	}
-	/* rtw89 sets RX_FLAG_DECRYPTED only when the hardware decrypted (not done for management frames normally) */
-	if (!(rs->flag & RX_FLAG_DECRYPTED) && pmf_ccmp_open(k->conf.key, f, len)) {
+	/* RX_FLAG_DECRYPTED proves nothing for a management frame: rtw89 copies it from the RX descriptor (HW_DEC) for
+	   every frame, while the 8852B's management frame decryption is off (UC_MGNT_DEC, see the top). So the MIC is
+	   always checked here; only if the frame does not open and the flag is set, the body may be clear already with
+	   the MIC left as received: sealed again it must give the same MIC. */
+	if (rs->flag & RX_FLAG_DECRYPTED) {
+		clear = kmemdup(f, len, GFP_KERNEL);
+		if (!clear)
+			return false;
+	}
+	if (pmf_ccmp_open(k->conf.key, f, len) && (!clear || !pmf_hw_opened(k->conf.key, f, clear, len))) {
+		kfree(clear);
 		MAC_COUNT(mgmt_dropped_mic);
 		return false;
 	}
+	kfree(clear);
 	k->rx_pn[MAC_PN_MGMT] = pn;
 	/* the header moves up over the CCMP header, the MIC comes off the end */
 	memmove(f + CCMP_HDR_LEN, f, MAC_HDR_LEN);
@@ -587,7 +609,6 @@ static bool pmf_rx_protected (struct mac_hw *mh, struct sk_buff *skb)
 static int pmf_rx_bip (struct mac_hw *mh, struct sk_buff *skb)
 {
 	struct mac_conn *c = &mh->conn;
-	const struct ieee80211_rx_status *rs = IEEE80211_SKB_RXCB(skb);
 	const u8 *f = skb->data, *mmie;
 	unsigned int len = skb->len;
 	struct mac_key *k = NULL;
@@ -613,8 +634,8 @@ static int pmf_rx_bip (struct mac_hw *mh, struct sk_buff *skb)
 		MAC_COUNT(mgmt_dropped_replay);
 		return -1;
 	}
-	if (!(rs->flag & RX_FLAG_DECRYPTED) &&
-	    (pmf_bip_mic(k->conf.key, f, len, mic) || pmf_memneq(mic, mmie + 10, BIP_MIC_LEN))) {
+	/* also with RX_FLAG_DECRYPTED, see pmf_rx_protected() */
+	if (pmf_bip_mic(k->conf.key, f, len, mic) || pmf_memneq(mic, mmie + 10, BIP_MIC_LEN)) {
 		MAC_COUNT(mgmt_dropped_mic);
 		return -1;
 	}
