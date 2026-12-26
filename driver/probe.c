@@ -24,14 +24,15 @@ static BOOLEAN  mLinuxUp;     // rtw_linux_init done (system work queues and the
  *  Country    REG_SZ, two letters: the regulatory domain to use (wireless-regdb); absent or "00" = none (the
  *             Country element of the connected BSS, else the world rules)
  *  PowerSave  REG_DWORD: 0 never save power, 1 follow the OS (default), 2 always (tests)
- *  Pmf        REG_DWORD: 0 no management frame protection and no WPA3-SAE (the default, also for a value other than
- *             0-2), 1 MFP, 2 MFP and SAE; either needs the crypto self-tests to pass
+ *  Pmf        REG_DWORD: 0 no management frame protection and no WPA3-SAE (also for a value other than 0-2), 1 MFP,
+ *             2 MFP and SAE; either needs the crypto self-tests to pass. Absent: 2
  *  WifiDirect REG_DWORD: 0 no Wi-Fi Direct (so no mobile hotspot): no capabilities reported, no ports; 1 on; absent or
  *             another value: RTW_WIFI_DIRECT_DEFAULT
  *  Bandwidth  REG_DWORD: the widest 5 GHz channel of the station, MHz: 20 (HT20 only), 40, 80; absent or another
  *             value: RTW_WIDE_DEFAULT (80). 2.4 GHz and the GO stay at 20 MHz.
  */
 #define RTW_WIFI_DIRECT_DEFAULT  RTW_WFD_ON
+#define RTW_PMF_DEFAULT          RTW_PMF_SAE
 
 static VOID
 RtwApplySettings (
@@ -61,7 +62,7 @@ RtwApplySettings (
   int             Ret;
 
   PowerSave  = RTW_PS_REG_FOLLOW_OS;
-  Pmf        = RTW_PMF_OFF;
+  Pmf        = RTW_PMF_DEFAULT;
   WifiDirect = RTW_WIFI_DIRECT_DEFAULT;
   WfdGiven   = FALSE;
   Bandwidth  = RTW_WIDE_DEFAULT;
@@ -75,7 +76,7 @@ RtwApplySettings (
     }
 
     if (!NT_SUCCESS (WdfRegistryQueryULong (Key, &PmfName, &Pmf))) {
-      Pmf = RTW_PMF_OFF;
+      Pmf = RTW_PMF_DEFAULT;
     }
 
     if (NT_SUCCESS (WdfRegistryQueryULong (Key, &WifiDirectName, &WifiDirect)) &&
@@ -136,18 +137,15 @@ RtwProbe (
   _In_ PRTW_DEVICE  Dev
   )
 {
-  struct rtw_pci_info  Info;
-  UCHAR                Cfg[0x30];
-  NTSTATUS             Status;
-  int                  Ret;
+  struct rtw_sdio_info  Info;
+  NTSTATUS              Status;
+  int                   Ret;
 
   if (Dev->Probed) {
     return -EBUSY;
   }
 
-  if ((Dev->Bar == NULL) || !Dev->BusValid ||
-      (Dev->Bus.GetBusData (Dev->Bus.Context, PCI_WHICHSPACE_CONFIG, Cfg, 0, sizeof (Cfg)) != sizeof (Cfg)))
-  {
+  if (!Dev->SdOpen) {
     return -ENODEV;
   }
 
@@ -163,26 +161,19 @@ RtwProbe (
 
   Status = RtwOsAttach (Dev);
   if (!NT_SUCCESS (Status)) {
-    return (Status == STATUS_INSUFFICIENT_RESOURCES) ? -ENOMEM : -ENODEV;
+    return -ENODEV;
   }
 
-  RtlZeroMemory (&Info, sizeof (Info));
-  Info.os_dev           = Dev;
-  Info.bar_va           = (void *)Dev->Bar;
-  Info.bar_len          = Dev->BarLen;
-  Info.vendor           = *(USHORT *)&Cfg[0x00];
-  Info.device           = *(USHORT *)&Cfg[0x02];
-  Info.revision         = Cfg[0x08];
-  Info.subsystem_vendor = *(USHORT *)&Cfg[0x2C];
-  Info.subsystem_device = *(USHORT *)&Cfg[0x2E];
-  Info.irq              = Dev->IntRes.u.Interrupt.Vector;
-  Ret = rtw_linux_probe (&Info);
+  // rtw88's probe: chip info, power on, firmware, efuse, power off; it claims the card interrupt
+  RtwSdioFillInfo (Dev, &Info);
+  Dev->Probed = TRUE;             // the card interrupt may come during the probe (sdio.c checks Probed)
+  Ret = rtw_linux_probe_sdio (&Info);
   if (Ret != 0) {
+    Dev->Probed = FALSE;
     RtwOsDetach (Dev);
     return Ret;
   }
 
-  Dev->Probed = TRUE;
   RtwApplySettings ();
   return 0;
 }

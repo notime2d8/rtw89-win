@@ -23,9 +23,10 @@
 #include <net/ieee8021q.h>
 #include <net/wifi/exemptionaction.h>
 
-#define RTW_LINK_SPEED      144400000ULL    // HT20 2SS short GI
-#define RTW_LINK_SPEED_40   400000000ULL    // VHT40 MCS9 2SS short GI (HT40: 300)
-#define RTW_LINK_SPEED_80   866700000ULL    // VHT80 MCS9 2SS short GI
+// rtw88win: the RTL8821CS is 1T1R
+#define RTW_LINK_SPEED      72200000ULL     // HT20 1SS short GI
+#define RTW_LINK_SPEED_40   200000000ULL    // VHT40 MCS9 1SS short GI (HT40: 150)
+#define RTW_LINK_SPEED_80   433300000ULL    // VHT80 MCS9 1SS short GI
 #define RTW_MTU             1500
 #define RTW_RX_BUFFER_SIZE  4096
 #define RTW_TX_MAX_FRAGS    8

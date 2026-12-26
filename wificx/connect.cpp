@@ -328,9 +328,9 @@ IndicateLinkState (
   if (Info->tx_kbps != 0) {
     Kbps = Info->tx_kbps;
   } else if (Info->phy == RTW_PHY_VHT) {
-    Kbps = (Info->width_mhz >= 80) ? 866700 : (Info->width_mhz >= 40) ? 400000 : 173300;
+    Kbps = (Info->width_mhz >= 80) ? 433300 : (Info->width_mhz >= 40) ? 200000 : 86700;    // rtw88win: 1 stream
   } else if (Info->ht) {
-    Kbps = (Info->width_mhz >= 40) ? 300000 : 65000;
+    Kbps = (Info->width_mhz >= 40) ? 150000 : 65000;
   } else {
     Kbps = 54000;
   }
@@ -663,6 +663,7 @@ RtwWifiTaskConnect (
   ULONG                              Seq;
   ULONG                              Cands;
   ULONG                              Skipped;
+  ULONG                              Pmkids;
   ULONG                              i;
   LONG                               Ret;
   KIRQL                              Irql;
@@ -773,6 +774,7 @@ RtwWifiTaskConnect (
   // SSID and the RSN element in detail); their beacon/probe response bodies go to ConnBuf
   Used    = 0;
   Skipped = 0;
+  Pmkids  = 0;
   Cands   = P.PreferredBSSEntryList.ElementCount;
   for (i = 0; Supported && (i < P.PreferredBSSEntryList.ElementCount) && (Rq.n_cands < RTW_CONN_MAX_CANDS); i++) {
     B = &P.PreferredBSSEntryList.pElements[i];
@@ -804,6 +806,13 @@ RtwWifiTaskConnect (
     Rq.cands[Rq.n_cands].channel  = (uint8_t)B->ChannelInfo.ChannelNumber;
     Rq.cands[Rq.n_cands].body_off = Used;
     Rq.cands[Rq.n_cands].body_len = (uint16_t)BodyLen;
+    // the OS's cached PMK of an earlier SAE with this BSS: no SAE, the PMKID in the association request
+    if (SaeOk && B->Optional.PMKID_IsPresent && (B->PMKID.ElementCount == sizeof (Rq.cands[0].pmkid))) {
+      Rq.cands[Rq.n_cands].has_pmkid = 1;
+      RtlCopyMemory (Rq.cands[Rq.n_cands].pmkid, B->PMKID.pElements, sizeof (Rq.cands[0].pmkid));
+      Pmkids++;
+    }
+
     Rq.n_cands++;
     Used += BodyLen;
   }
@@ -820,10 +829,10 @@ RtwWifiTaskConnect (
   }
 
   Seq = W->Conn.Seq + 1;
-  RtwLog ("WiFiCx: connect %u on port %u: SSID length %u, %u candidates (%u usable), auth open %u RSNA-PSK %u "
+  RtwLog ("WiFiCx: connect %u on port %u: SSID length %u, %u candidates (%u usable, %u with a PMKID), auth open %u RSNA-PSK %u "
           "WPA3-SAE %u other %u, unicast none %u CCMP %u, multicast none %u CCMP %u, AKM list %s%s, exclude "
           "unencrypted %u, MFP %u, hidden %u, roam %u, %u allowed%s / %u disallowed BSSIDs", Seq, H.PortId,
-          Rq.ssid_len, Cands, Rq.n_cands, OpenAuth, RsnPsk, Sae, OtherAuth, NoCipher, Ccmp, McNone, McCcmp,
+          Rq.ssid_len, Cands, Rq.n_cands, Pmkids, OpenAuth, RsnPsk, Sae, OtherAuth, NoCipher, Ccmp, McNone, McCcmp,
           Cp->Optional.RsnaAkmSuites_IsPresent ? (AkmPsk ? "with PSK" : "without PSK") : "none",
           Cp->Optional.RsnaAkmSuites_IsPresent ? (AkmSae ? ", SAE" : ", no SAE") : "",
           Cp->ConnectionSettings.ExcludeUnencrypted, Cp->ConnectionSettings.MFPEnabled,

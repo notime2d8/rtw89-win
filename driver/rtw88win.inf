@@ -1,0 +1,92 @@
+; SPDX-License-Identifier: BSD-3-Clause
+; Copyright (c) 2026 Meari
+;
+; rtw88win.inf: Realtek RTL8821CS Wi-Fi (SDIO function SD\VID_024C&PID_C821) on the ameriDroid Indiedroid Nova.
+; rtw89win (Meari-Prototype/rtw89-win) with Linux rtw88 (8821C core, SDIO bus) in place of rtw89; the SD bus is
+; Windows' sdport over the dwmshcsdio host driver (ACPI\RKCPFE2D, \_SB.SDIO in the Nova firmware).
+; A WiFiCx (NetAdapterCx) network adapter, class Net. Every start runs as one. A guard against crash loops is off
+; unless Services\rtw88win\Parameters\CrashGuard = 1; with it on, two starts in a row that did not end in order
+; (BootAttempts, cleared by tools\rtwdiag.ps1 arm) lead to a read-only diagnostic mode without a network interface. Diagnostics on \\.\rtw88win (a control device) in both modes.
+; The firmware (linux-firmware rtw88/rtw8821c_fw.bin, Realtek licence) is installed next to the
+; driver in the driver store, where the driver reads it (IoGetDriverDirectory).
+; Network keywords follow the WiFiCx sample (microsoft/Windows-driver-samples network\wlan\wificx\km\wificxsampleclientkm.inf),
+; with BusType internal (0), as there.
+; DriverVer is filled in by build.ps1.
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Net
+ClassGuid   = {4D36E972-E325-11CE-BFC1-08002BE10318}
+Provider    = %Provider%
+DriverVer   = 01/01/2026,0.0.0.0
+CatalogFile = rtw88win.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+rtw88win.sys     = 1
+rtw8821c_fw.bin  = 1
+
+[Manufacturer]
+%Mfg% = Realtek, NTARM64.10.0...26100
+
+[Realtek.NTARM64.10.0...26100]
+%Rtw89.DeviceDesc% = Rtw89_Device, SD\VID_024C&PID_C821
+%Rtw89.DeviceDesc% = Rtw89_Device, SD\VID_024C&PID_C821&FN_1
+
+[Rtw89_Device.NT]
+CopyFiles          = Rtw89_CopyFiles
+Characteristics    = 0x84            ; NCF_HAS_UI | NCF_PHYSICAL
+BusType            = 0               ; Internal (SDIO)
+AddReg             = Rtw89_Ndi_AddReg
+*IfType            = 71              ; IF_TYPE_IEEE80211
+*MediaType         = 16              ; NdisMediumNative802_11
+*PhysicalMediaType = 9               ; NdisPhysicalMediumNative802_11
+
+[Rtw89_CopyFiles]
+rtw88win.sys
+rtw8821c_fw.bin
+
+[Rtw89_Ndi_AddReg]
+HKR, Ndi,              Service,    0, "rtw88win"
+HKR, Ndi\Interfaces,   UpperRange, 0, "ndis5"
+HKR, Ndi\Interfaces,   LowerRange, 0, "wlan,ethernet"
+; standard keywords of NetAdapter drivers, as AddReg like the WiFiCx sample
+HKR, NetworkInterface, *IfConnectorPresent, 0x00010001, 1
+HKR, NetworkInterface, *ConnectionType,     0x00010001, 1     ; NET_IF_CONNECTION_DEDICATED
+HKR, NetworkInterface, *DirectionType,      0x00010001, 0     ; NET_IF_DIRECTION_SENDRECEIVE
+HKR, NetworkInterface, *AccessType,         0x00010001, 2     ; NET_IF_ACCESS_BROADCAST
+HKR, NetworkInterface, *HardwareLoopback,   0x00010001, 0
+; NDIS interfaces the Net class installer reserves for the device: the station port, and (with Parameters\WifiDirect
+; on) the Wi-Fi Direct device port and one role (group owner) port for the mobile hotspot
+HKR, ,                 NumberOfNetworkInterfaces, 0x00010001, 3
+
+[Rtw89_Device.NT.Services]
+AddService = rtw88win, 0x00000002, Rtw89_Service      ; SPSVCINST_ASSOCSERVICE
+
+[Rtw89_Service]
+DisplayName    = %Rtw89.SvcDesc%
+ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
+StartType      = 3               ; SERVICE_DEMAND_START
+ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %13%\rtw88win.sys
+LoadOrderGroup = NDIS
+
+[Rtw89_Device.NT.Wdf]
+KmdfService = rtw88win, Rtw89_Wdf
+
+[Rtw89_Wdf]
+KmdfLibraryVersion = 1.33
+
+[Strings]
+Provider         = "rtw88win (Indiedroid Nova test)"
+Mfg              = "Realtek"
+DiskName         = "rtw88win"
+Rtw89.DeviceDesc = "Realtek RTL8821CS Wi-Fi (rtw88win)"
+Rtw89.SvcDesc    = "rtw88win RTL8821CS SDIO Wi-Fi driver"

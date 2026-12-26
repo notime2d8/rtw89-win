@@ -353,7 +353,7 @@ function Show-Settings([switch]$CountryOnly) {
     $v = & $get 'PowerSave'
     'Parameters\PowerSave: {0}' -f $(if ($null -eq $v) { 'not set (1: follow the OS)' } else { $v })
     $v = & $get 'Pmf'
-    'Parameters\Pmf: {0}' -f $(if ($null -eq $v) { 'not set (0: no management frame protection, no WPA3-SAE)' } else { $v })
+    'Parameters\Pmf: {0}' -f $(if ($null -eq $v) { 'not set (2: management frame protection and WPA3-SAE)' } else { $v })
     $v = & $get 'WifiDirect'
     'Parameters\WifiDirect: {0}' -f $(if ($null -eq $v) { 'not set (1: Wi-Fi Direct / mobile hotspot on)' } else { $v })
     $v = & $get 'WdiDump'

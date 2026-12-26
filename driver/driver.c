@@ -48,7 +48,7 @@ DriverEntry (
   WDF_DRIVER_CONFIG  Config;
   NTSTATUS           Status;
 
-  RtwLog ("rtw89win " RTW_VERSION " loaded");
+  RtwLog ("rtw88win " RTW_VERSION " loaded (RTL8821CS SDIO)");
   RtwOsInit (DriverObject);
   RtwCryptoInit ();               // AES for management frame protection, with its self-test
 
@@ -73,33 +73,39 @@ RtwEvtDriverUnload (
 
   RtwLinuxExit ();
   RtwCryptoExit ();
-  RtwLog ("rtw89win unloaded");
+  RtwLog ("rtw88win unloaded");
 }
 
 /*
- * The guard against crash loops. Every start of the device runs WiFiCx, and records that
+ * The guard against crash loops, for bring-up of a new driver: off unless Parameters\CrashGuard = 1 (missing or 0 =
+ * off, as on the Vita since rtw89win 0.0.11.7). It cannot tell a crash from a power cut, and two of those left the
+ * Nova without Wi-Fi (2026-12-25). Off: no session is recorded, and counters left behind are cleared at the start.
+ * On: every start of the device runs WiFiCx, and records that
  * a WiFiCx session is running before anything touches the chip. Values under Parameters (this driver's own,
  * persistent):
  *  ArmRunning    1 (flushed to disk) before the chip is touched; 0 again only when that session ends in order:
  *                release of the hardware (restart, disable, removal, driver update), or the system's shutdown
  *                notification (a reboot or shutdown: devices are not released then, and their D0 exit comes after the
- *                registry's final flush). Still 1 at the next start = that session did not end in order (a crash,
- *                whenever it came, or a power cut).
+ *                registry's final flush), or once it has run for RTW_GUARD_HEALTHY_MS: what comes later is no crash
+ *                loop, and holding the power button after somebody else's crash is not ours (Nova, 2026-12-25: a
+ *                graphics crash and a power-off took Wi-Fi away for good). Still 1 at the next start = that session
+ *                did not end in order (a crash, or a power cut).
  *  BootAttempts  sessions in a row that did not end in order; 0 again when one ends in order. At 2 the device
  *                starts in the diagnostic mode (the chip untouched but for reading registers) until rtwdiag.ps1 arm
  *                sets both values to 0: two crashes in a row, then no third. Written as 2 by hand, it stays at the
  *                end of the running session: the way into the diagnostic mode for tests (probe, monitor, txprobe).
  * Early in boot the hive cannot be flushed yet (ZwFlushKey: STATUS_REGISTRY_IO_FAILED). The device is then added
- * as a WiFiCx device all the same ("pending"), and PrepareHardware retries every 500 ms, for at most 60 s, before
- * the probe; if the hive stays read-only, the start fails without touching the chip (no WiFiCx, and no diagnostic
+ * as a WiFiCx device all the same ("pending"), and PrepareHardware retries every 500 ms, for at most 600 s (the hive
+ * stays read-only while Windows checks the disk at boot, minutes on a card), before the probe; if the hive stays read-only, the start fails without touching the chip (no WiFiCx, and no diagnostic
  * mode either, in this start; the next start tries again). Touching the chip unrecorded could loop on a crash at
  * every boot; and the device cannot change to the diagnostic mode within this start: that needs pci.sys to
  * re-enumerate it (WdfDeviceFailedAttemptRestart), after which the RTL8852BE was observed not to take its firmware
  * again until a power cycle ("FWDL path ready" errors).
  */
 #define RTW_GUARD_RETRY_MS     500
-#define RTW_GUARD_WAIT_S       60
+#define RTW_GUARD_WAIT_S       600
 #define RTW_GUARD_MAX          2
+#define RTW_GUARD_HEALTHY_MS   300000
 
 typedef enum {
   RtwModeDiag,
@@ -110,9 +116,15 @@ typedef enum {
 
 DECLARE_CONST_UNICODE_STRING (mBootAttemptsName, L"BootAttempts");
 DECLARE_CONST_UNICODE_STRING (mArmRunningName, L"ArmRunning");
+DECLARE_CONST_UNICODE_STRING (mCrashGuardName, L"CrashGuard");
+
+// TRUE when Parameters\CrashGuard = 1 at this start (RtwGuardDecide)
+static BOOLEAN  mGuardOn;
 
 // 1 while this driver's ArmRunning = 1 stands for a session of its own (one device); ended once (RtwGuardEnd)
 static volatile LONG  mGuardRunning;
+// this session ended for the guard while it runs on (RtwEvtGuardHealthy): its log is still to be saved at shutdown
+static volatile LONG  mGuardHealthy;
 
 static ULONG
 RtwRegGet (
@@ -212,6 +224,20 @@ RtwGuardDecide (
   if (!NT_SUCCESS (Status)) {
     RtwLog ("mode: diagnostic (Parameters key not opened, 0x%08x: the guard cannot record a session)", Status);
     return RtwModeDiag;
+  }
+
+  mGuardOn = (RtwRegGet (Key, &mCrashGuardName) != 0);
+  if (!mGuardOn) {
+    if ((RtwRegGet (Key, &mBootAttemptsName) != 0) || (RtwRegGet (Key, &mArmRunningName) != 0)) {
+      RtwLog ("guard: off; clearing BootAttempts %u, ArmRunning %u",
+              RtwRegGet (Key, &mBootAttemptsName), RtwRegGet (Key, &mArmRunningName));
+      (VOID)WdfRegistryAssignULong (Key, &mBootAttemptsName, 0);
+      (VOID)WdfRegistryAssignULong (Key, &mArmRunningName, 0);
+    }
+
+    WdfRegistryClose (Key);
+    RtwLog ("mode: WiFiCx (crash guard off; Parameters\\CrashGuard = 1 turns it on)");
+    return RtwModeWifi;
   }
 
   // a tripped guard needs no writable hive to tell; it is recorded in memory (it reaches the disk lazily)
@@ -326,6 +352,19 @@ RtwGuardEnd (
   RtwLog ("guard: WiFiCx session ended in order (%s); ArmRunning 0, BootAttempts %u%s (0x%08x)", Why, Attempts,
           (Attempts != 0) ? " (set by hand: diagnostic mode from the next start)" : "", Status);
   return TRUE;
+}
+
+/* RTW_GUARD_HEALTHY_MS after the start of a session that is still running (PASSIVE). */
+static VOID
+RtwEvtGuardHealthy (
+  _In_ WDFTIMER  Timer
+  )
+{
+  UNREFERENCED_PARAMETER (Timer);
+
+  if (RtwGuardEnd ("five minutes without a crash; the session goes on")) {
+    InterlockedExchange (&mGuardHealthy, 1);
+  }
 }
 
 /* Keeps the tail of the log in Parameters\SavedLog (REG_BINARY; rtwdiag.ps1 log -Saved) when a WiFiCx start fails,
@@ -445,7 +484,7 @@ RtwEvtShutdown (
 {
   UNREFERENCED_PARAMETER (Device);
 
-  if (RtwGuardEnd ("shutdown")) {
+  if (RtwGuardEnd ("shutdown") || !mGuardOn || (InterlockedExchange (&mGuardHealthy, 0) != 0)) {
     RtwSaveLog (WdfGetDriver ());
   }
 }
@@ -460,8 +499,8 @@ RtwCdoCreate (
   )
 {
   DECLARE_CONST_UNICODE_STRING (Sddl, L"D:P(A;;GA;;;SY)(A;;GA;;;BA)");
-  DECLARE_CONST_UNICODE_STRING (Name, L"\\Device\\rtw89win");
-  DECLARE_CONST_UNICODE_STRING (SymLink, L"\\DosDevices\\rtw89win");
+  DECLARE_CONST_UNICODE_STRING (Name, L"\\Device\\rtw88win");
+  DECLARE_CONST_UNICODE_STRING (SymLink, L"\\DosDevices\\rtw88win");
   PWDFDEVICE_INIT        Init;
   WDF_OBJECT_ATTRIBUTES  Attributes;
   WDF_IO_QUEUE_CONFIG    QueueConfig;
@@ -588,6 +627,19 @@ RtwEvtDeviceAdd (
   }
 
   if (Wifi) {
+    WDF_TIMER_CONFIG  Timer;
+
+    // PASSIVE, as the registry needs; without it the session ends for the guard where it always did
+    WDF_TIMER_CONFIG_INIT (&Timer, RtwEvtGuardHealthy);
+    Timer.AutomaticSerialization = FALSE;
+    WDF_OBJECT_ATTRIBUTES_INIT (&Attributes);
+    Attributes.ParentObject   = Device;
+    Attributes.ExecutionLevel = WdfExecutionLevelPassive;
+    if (!NT_SUCCESS (WdfTimerCreate (&Timer, &Attributes, &Dev->GuardTimer))) {
+      Dev->GuardTimer = NULL;
+      RtwLog ("guard: no timer; a power cut counts however late it comes");
+    }
+
     Status = RtwWifiPostDeviceCreate (Dev);
     if (!NT_SUCCESS (Status)) {
       (VOID)RtwGuardEnd ("device not added");
@@ -646,6 +698,9 @@ RtwEvtPrepareHardware (
     RtwSaveLog (WdfDeviceGetDriver (Device));
   } else {
     RtwPowerSettingRegister (Dev);
+    if (mGuardOn && (Dev->GuardTimer != NULL)) {
+      (VOID)WdfTimerStart (Dev->GuardTimer, WDF_REL_TIMEOUT_IN_MS (RTW_GUARD_HEALTHY_MS));
+    }
   }
 
   return Status;
@@ -662,6 +717,11 @@ RtwEvtReleaseHardware (
   UNREFERENCED_PARAMETER (ResourcesTranslated);
 
   Dev = RtwGetDevice (Device);
+  if (Dev->GuardTimer != NULL) {
+    (VOID)WdfTimerStop (Dev->GuardTimer, TRUE);
+  }
+
+  InterlockedExchange (&mGuardHealthy, 0);
   RtwPowerSettingUnregister (Dev);
   if (Dev->Wifi != NULL) {
     RtwWifiReleaseHardware (Dev);
