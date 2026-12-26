@@ -59,6 +59,10 @@ static inline void __rtw_sg_spinlock_irqsave_exit (struct __rtw_sg_spinlock_irqs
 #define in_softirq()                    (rtwk_current_irql() == 2)
 
 /* ---- mutex ---- */
+/* current: only compared for identity (rtw88 sdio.c irq_thread) */
+struct task_struct;
+#define current                         ((struct task_struct *)rtwk_current_thread())
+
 struct mutex {
 	u64 os[RTWK_MUTEX_SIZE / 8];
 };
@@ -70,6 +74,17 @@ struct mutex {
 #define mutex_is_locked(m)              rtwk_mutex_is_locked((m)->os)
 #define mutex_destroy(m)                do { } while (0)
 #define devm_mutex_init(dev, m)         ({ mutex_init(m); 0; })
+/* linux/cleanup.h: guard(mutex)(&m), scoped_guard(mutex, &m) { ... }, guard(spinlock_irqsave)(&l) */
+struct __rtw_sg_mutex { struct mutex *m; };
+static inline struct __rtw_sg_mutex __rtw_sg_mutex_enter (struct mutex *m)
+{ struct __rtw_sg_mutex g = { m }; mutex_lock(m); return g; }
+static inline void __rtw_sg_mutex_exit (struct __rtw_sg_mutex *g) { mutex_unlock(g->m); }
+#define __rtw_guard_mutex(m) \
+	struct __rtw_sg_mutex __PASTE(__rtw_mutex_guard_, __COUNTER__) \
+	__attribute__((cleanup(__rtw_sg_mutex_exit), unused)) = __rtw_sg_mutex_enter(m)
+#define __rtw_guard_spinlock_irqsave(l) \
+	struct __rtw_sg_spinlock_irqsave __PASTE(__rtw_spin_guard_, __COUNTER__) \
+	__attribute__((cleanup(__rtw_sg_spinlock_irqsave_exit), unused)) = __rtw_sg_spinlock_irqsave_enter(l)
 
 /* ---- completion ---- */
 struct completion {
@@ -340,7 +355,8 @@ void rcu_barrier (void);                /* returns when the callbacks queued bef
 int rtw_rcu_init (void);
 void rtw_rcu_exit (void);
 
-/* ---- wait queues (only wake_up/wait_event_timeout style use) ---- */
+/* ---- wait queues (only wake_up/wait_event_timeout style use). As in Linux, wake_up takes a pointer and
+ * wait_event_timeout the queue itself. ---- */
 struct wait_queue_head {
 	u64 os[RTWK_EVENT_SIZE / 8];
 };
@@ -355,9 +371,9 @@ typedef struct wait_queue_head wait_queue_head_t;
 	while (!(cond)) { \
 		__left = (long)(__end - jiffies); \
 		if (__left <= 0) { __left = (cond) ? 1 : 0; break; } \
-		rtwk_event_clear((wq)->os); \
+		rtwk_event_clear((wq).os); \
 		if (cond) break; \
-		rtwk_event_wait((wq)->os, (s64)__left * 1000); \
+		rtwk_event_wait((wq).os, (s64)__left * 1000); \
 	} \
 	__left > 0 ? __left : ((cond) ? 1 : 0); \
 })
