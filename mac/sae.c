@@ -95,6 +95,7 @@ static int sae_send (struct mac_hw *mh)
 	struct sk_buff *skb;
 	u8 *body;
 
+	mac_mlme_prepare_tx(mh, IEEE80211_STYPE_AUTH);
 	skb = mac_mlme_frame(mh, IEEE80211_STYPE_AUTH, c->sae.frame_len, &body);
 	if (!skb)
 		return -ENOMEM;
@@ -336,7 +337,7 @@ static int sae_set_locked (struct mac_hw *mh, const struct rtw_sae_params *p)
 	struct mac_sae *s = &c->sae;
 	int ret;
 
-	if (c->state != RTW_CONN_AUTH || c->auth != RTW_AUTH_SAE || !ether_addr_equal(p->bssid, c->bssid))
+	if (c->state != RTW_CONN_AUTH || c->auth != RTW_AUTH_SAE || c->pmksa || !ether_addr_equal(p->bssid, c->bssid))
 		return -ENOTCONN;
 	MAC_COUNT(sae_params);
 	switch (p->type) {

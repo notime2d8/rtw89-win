@@ -158,11 +158,14 @@ struct mac_txp {
 #define MAC_AUTH_RESP_MAX               256
 #define MAC_LOST_FRAME_MAX              256
 
+#define PMKID_LEN                       16
 struct mac_cand {                       /* a BSS the OS asked us to try */
 	u8 bssid[ETH_ALEN];
 	u8 band, channel;
 	u16 body_len;
 	u8 *body;                       /* beacon/probe response body (from the Timestamp on), kmalloc'ed */
+	bool has_pmkid;                 /* the OS has a cached PMK (SAE) for it */
+	u8 pmkid[PMKID_LEN];
 };
 
 struct mac_bss_params {                 /* what the MLME parsed from the BSS's beacon/probe response and assoc resp */
@@ -286,6 +289,8 @@ struct mac_conn {
 	u16 resp_wait_ms;               /* the response to an acknowledged request may take this long */
 	bool mfp;                       /* management frame protection with this candidate (pmf.c); stable while
 					   state != IDLE */
+	bool pmksa;                     /* SAE with the OS's cached PMK: open system authentication and the PMKID in
+					   the association request; a refusal falls back to the full SAE */
 	u8 comebacks;                   /* associations the AP refused temporarily (status 30) */
 	struct mac_sae sae;             /* SAE (sae.c) */
 	struct mac_saq saq;             /* our SA Query (pmf.c) */
@@ -407,6 +412,25 @@ struct mac_hw {
 	bool listening;                 /* RX filter passes beacons of all BSSs */
 	unsigned int filter_flags;      /* FIF_* last accepted by the driver */
 
+	/* rtw88win: emulated channel contexts (drv.c): the operating chandef the driver was last given */
+	struct cfg80211_chan_def emu_chandef;
+	bool emu_chandef_valid;
+	/* rtw88win: software scan (scan.c, when hw_scan() returns 1) */
+	bool sw_scan;                   /* the running scan is a software one */
+	bool sw_scan_abort;
+	u32 sw_scan_idx;                /* next channel */
+	u32 sw_scan_since_oper;         /* channels visited since the operating channel (connected) */
+	bool sw_scan_on_oper;           /* currently back on the operating channel */
+	bool sw_scan_settling;          /* the receiver's gain is being fitted to this channel */
+	bool sw_scan_active;            /* this channel takes probe requests */
+	u32 sw_scan_dwell;              /* on this channel, ms */
+	u64 sw_scan_heard_ns;           /* listening with the present gain since */
+	struct wiphy_delayed_work sw_scan_work;
+	/* rtw88win: going idle (inactive power save) waits a little after the last activity (iface.c) */
+	struct wiphy_delayed_work idle_work;
+	/* rtw88win: beacon monitoring for drivers without a firmware beacon filter (mlme.c) */
+	u64 last_bcn_ns;
+	struct wiphy_delayed_work bcn_mon_work;
 	/* hw scan (scan.c) */
 	bool scanning;                  /* hw_scan() accepted, scan_done_work not yet run */
 	bool scan_completed;            /* ieee80211_scan_completed() called */
@@ -507,6 +531,23 @@ void mac_hw_stop (struct mac_hw *mh);
 void mac_restart_init (struct mac_hw *mh);
 bool mac_restart_wait (struct mac_hw *mh);
 bool mac_lock_driver (struct mac_hw *mh);
+
+/* drv.c (rtw88win): mac80211's fallbacks for drivers on the older interface */
+void mac_drv_vif_cfg_changed (struct mac_hw *mh, struct ieee80211_vif *vif, u64 changed);
+void mac_drv_link_info_changed (struct mac_hw *mh, struct ieee80211_vif *vif, struct ieee80211_bss_conf *bc,
+	u64 changed);
+int mac_drv_sta_state (struct mac_hw *mh, struct ieee80211_vif *vif, struct ieee80211_sta *sta,
+	enum ieee80211_sta_state old_state, enum ieee80211_sta_state new_state);
+bool mac_drv_sta_known (const struct mac_hw *mh, enum ieee80211_sta_state state);
+bool mac_drv_chanctx_emulated (const struct mac_hw *mh);
+int mac_drv_assign_vif_chanctx (struct mac_hw *mh, struct ieee80211_vif *vif, struct ieee80211_chanctx_conf *conf);
+void mac_drv_unassign_vif_chanctx (struct mac_hw *mh, struct ieee80211_vif *vif, struct ieee80211_chanctx_conf *conf);
+/* mlme.c (rtw88win): software beacon-loss monitor */
+void mac_bcn_mon_init (struct mac_hw *mh);
+void mac_idle_init (struct mac_hw *mh);       /* iface.c */
+void mac_bcn_mon_start (struct mac_hw *mh);
+void mac_bcn_mon_stop (struct mac_hw *mh);
+void mac_bcn_mon_beacon (struct mac_hw *mh);
 void mac_parked_free (struct mac_hw *mh);
 
 /* scan.c */
@@ -522,6 +563,7 @@ u8 *mac_put_ht_cap (u8 *pos, const struct ieee80211_sta_ht_cap *ht);
 extern struct rtw_link_stats mac_st;    /* counters (the state fields are filled in on read) */
 #define MAC_COUNT(field)                __atomic_fetch_add(&mac_st.field, 1, __ATOMIC_RELAXED)
 void mac_tx_init (struct mac_hw *mh);
+void mac_tx_lost (struct sk_buff *skb);
 void mac_tx_reset (struct mac_hw *mh);
 int mac_tx_mgmt (struct mac_hw *mh, struct sk_buff *skb, struct mac_sta *ms, u32 flags, enum mac_txt txt);
 int mac_txt_pending (struct mac_hw *mh, enum mac_txt txt);
@@ -555,6 +597,7 @@ struct sk_buff *mac_mlme_frame (struct mac_hw *mh, u16 stype, unsigned int body_
 void mac_mlme_arm (struct mac_hw *mh, u32 ms);
 void mac_mlme_disarm (struct mac_hw *mh);
 void mac_mlme_events (struct mac_hw *mh, u32 events);
+void mac_mlme_prepare_tx (struct mac_hw *mh, u16 stype);        /* before an authentication or association request */
 void mac_mlme_attempt_failed (struct mac_hw *mh, int status, u16 code);
 void mac_mlme_authenticated (struct mac_hw *mh);
 void mac_mlme_peer_left (struct mac_hw *mh, u16 stype, u16 reason);
@@ -638,7 +681,7 @@ long rtw89info_btc_dump (void *drv, char *buf, size_t len);
 
 /* bss.c */
 void mac_bss_rx (struct ieee80211_hw *hw, struct sk_buff *skb);
-bool mac_bss_heard (const u8 *bssid, u64 max_age_ns);
+bool mac_bss_heard (const u8 *bssid, u8 band, u8 channel, u64 max_age_ns);
 void mac_bss_clear (void);
 void mac_bss_new_session (void);
 u32 mac_bss_count (void);

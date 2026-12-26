@@ -356,6 +356,7 @@ void linuxkpi_ieee80211_rx (struct ieee80211_hw *hw, struct sk_buff *skb, struct
 			goto out;
 		if (ieee80211_is_beacon(fc) && ether_addr_equal(hdr->addr3, mh->conn.bssid)) {
 			mac_mlme_rx_from_ap(mh, rs);
+			mac_bcn_mon_beacon(mh);  /* rtw88win: software beacon monitor */
 			mac_ps_beacon(mh);      /* the first one may allow power save */
 			mac_mlme_beacon(mh, skb->data, skb->len);      /* its Operating Mode Notification */
 		}

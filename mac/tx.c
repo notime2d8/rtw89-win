@@ -18,8 +18,8 @@
  */
 #include "mac.h"
 
-#define TX_INFLIGHT_MAX                 64      /* each AC ring has 256 BDs: leaves room for management frames */
-#define TX_INFLIGHT_LOW                 32      /* wake the front end when this many are left */
+#define TX_INFLIGHT_MAX                 192     /* as rtw89win 0.0.11.13; rtw88 SDIO has no rings, its queues are lists */
+#define TX_INFLIGHT_LOW                 96      /* wake the front end when this many are left */
 #define TXPROBE_BUDGET                  32      /* probe requests per driver load */
 #define TXPROBE_MAX_BSS                 16
 #define MAC_HDR_LEN                     24
@@ -40,13 +40,13 @@ _Static_assert(offsetof(struct rtw_link_stats, rx_reordered) == 160, "rtw_link_s
 _Static_assert(offsetof(struct rtw_link_stats, tx_ampdu) == 184, "rtw_link_stats layout");
 _Static_assert(offsetof(struct rtw_link_stats, ba_rx_tids) == 188, "rtw_link_stats layout");
 _Static_assert(sizeof(struct rtw_frag) == 16, "rtw_frag layout");
-_Static_assert(sizeof(struct rtw_conn_cand) == 16, "rtw_conn_cand layout");
-_Static_assert(sizeof(struct rtw_connect_req) == 128, "rtw_connect_req layout");
-_Static_assert(offsetof(struct rtw_connect_req, bodies) == 104, "rtw_connect_req layout");
-_Static_assert(offsetof(struct rtw_connect_req, ies) == 120, "rtw_connect_req layout");
+_Static_assert(sizeof(struct rtw_conn_cand) == 32, "rtw_conn_cand layout");
+_Static_assert(sizeof(struct rtw_connect_req) == 192, "rtw_connect_req layout");
+_Static_assert(offsetof(struct rtw_connect_req, bodies) == 168, "rtw_connect_req layout");
+_Static_assert(offsetof(struct rtw_connect_req, ies) == 184, "rtw_connect_req layout");
 _Static_assert(sizeof(struct rtw_conn_info) == 48, "rtw_conn_info layout");
 _Static_assert(offsetof(struct rtw_conn_info, mgmt_group) == 43, "rtw_conn_info layout");
-_Static_assert(offsetof(struct rtw_connect_req, auths) == 116, "rtw_connect_req layout");
+_Static_assert(offsetof(struct rtw_connect_req, auths) == 180, "rtw_connect_req layout");
 _Static_assert(MAC_TXP_MAX <= 256, "slot fits into mac_tag");
 
 struct rtw_link_stats mac_st;
@@ -212,6 +212,7 @@ int mac_tx_mgmt (struct mac_hw *mh, struct sk_buff *skb, struct mac_sta *ms, u32
 	mh->txp[slot].skb = skb;
 	mh->txp[slot].txt = (u8)txt;
 	skb->mac_tag = MAC_SKB_MGMT | (u32)slot << 8 | (u32)txt;
+	skb->tx_lost = mac_tx_lost;
 	spin_unlock_bh(&mh->txp_lock);
 	MAC_COUNT(mgmt_tx);
 
@@ -239,6 +240,7 @@ static void tx_done (struct mac_hw *mh, struct sk_buff *skb, bool acked)
 {
 	u32 tag = skb->mac_tag;
 
+	skb->tx_lost = NULL;
 	if (tag & MAC_SKB_AP) {
 		mac_ap_tx_done(mh, skb, acked);         /* our GO's frames (counters, association response) */
 	} else if (tag & MAC_SKB_DATA) {
@@ -275,6 +277,35 @@ static void tx_done (struct mac_hw *mh, struct sk_buff *skb, bool acked)
 	kfree_skb(skb);
 }
 
+/*
+ * The driver freed a frame without a tx status (kfree_skb; mac80211 has an skb destructor for this): rtw88 purges
+ * the frames whose TX report did not come from the firmware within 2.5 s, and its queues when it goes away. Gives
+ * back the slot or the count; without this, 16 lost reports end all management frames until the next start. The
+ * state machine hears nothing: it has gone on by its own timeouts. Any context, the driver's locks may be held.
+ */
+void mac_tx_lost (struct sk_buff *skb)
+{
+	struct mac_hw *mh = mac_the_hw;
+	u32 tag = skb->mac_tag, slot = MAC_SKB_SLOT(tag);
+
+	skb->tx_lost = NULL;
+	if (!mh || !READ_ONCE(mh->started))
+		return;                 /* mac_tx_reset() clears it all */
+	if (tag & MAC_SKB_AP) {
+		mac_ap_tx_done(mh, skb, false);
+	} else if (tag & MAC_SKB_DATA) {
+		MAC_COUNT(tx_failed);
+		if (atomic_dec_return(&mh->tx_inflight) == TX_INFLIGHT_LOW)
+			mac_dp_tx_ready();
+	} else if (tag & MAC_SKB_MGMT) {
+		spin_lock_bh(&mh->txp_lock);
+		if (slot < MAC_TXP_MAX && mh->txp[slot].skb == skb)
+			mh->txp[slot].skb = NULL;
+		spin_unlock_bh(&mh->txp_lock);
+		MAC_COUNT(mgmt_failed);
+	}
+}
+
 void linuxkpi_ieee80211_tx_status (struct ieee80211_hw *hw, struct sk_buff *skb)
 {
 	tx_done(mac_hw(hw), skb, !!(IEEE80211_SKB_CB(skb)->flags & IEEE80211_TX_STAT_ACK));
@@ -306,6 +337,20 @@ void linuxkpi_ieee80211_wake_queues (struct ieee80211_hw *hw)
 		mac_dp_tx_ready();
 		mac_ap_dp_tx_ready();   /* the GO's port waits for the same queues */
 	}
+}
+
+/* One access category's queue: rtw88's SDIO bus stops them for the RTL8723BS only. The front end has one queue, bounded by
+   TX_INFLIGHT_MAX, and the driver keeps what it is given, so nothing is lost by not stopping it. */
+void linuxkpi_ieee80211_stop_queue (struct ieee80211_hw *hw, int queue)
+{
+	(void)hw;
+	WARN_ONCE(1, "mac: stop of queue %d ignored", queue);
+}
+
+void linuxkpi_ieee80211_wake_queue (struct ieee80211_hw *hw, int queue)
+{
+	(void)hw;
+	(void)queue;
 }
 
 /* ---- data frames from the front end ---- */
@@ -507,6 +552,7 @@ int rtw_linux_tx_data (const struct rtw_frag *frags, uint32_t n, uint8_t prio, u
 	skb->priority = tid;
 	skb_set_queue_mapping(skb, ac);
 	skb->mac_tag = MAC_SKB_DATA;
+	skb->tx_lost = mac_tx_lost;
 	atomic_inc(&mh->tx_inflight);
 	MAC_COUNT(tx_data);
 	if (ampdu)
