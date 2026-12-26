@@ -1,26 +1,10 @@
 # rtw89-win
 
-> **RG Vita Pro branch.** This `rg-vita-pro` branch carries the changes
-> that run this driver on the Anbernic RG Vita Pro (RK3576) under Windows 11
-> 23H2, as version 0.0.11.17:
->
-> - Installs on Windows 11 ARM64 22621 (23H2) and later, not only 26100.
-> - Start and stop: a DMA heap whose blocks are still in use when the device
->   stops is kept and taken over by the next start of the same device,
->   instead of being freed under the hardware.
-> - 802.11ax (HE) for the station on 5 GHz, on the channel of a VHT
->   connection (`He`, on by default).
-> - WPA3-SAE and protected management frames on by default (`Pmf` = 2).
-> - The crash-loop guard is opt-in (`CrashGuard` = 1): on a handheld every
->   forced power-off counted as a crash and left Wi-Fi off.
-> - Throughput: 192 data frames in flight (was 64), A-MSDU accepted in
->   received A-MPDUs, and the NAPI poll runs in the interrupt thread with
->   both threads at priority 16 (`WorkerPriority`, `NapiInline`). On the
->   Vita Pro (HE80, PC on Wi-Fi with the same access point) TCP went from
->   200-269 to 391-503 Mbit/s down and from 216-276 to 327-410 Mbit/s up.
->
-> Used with the RG Vita Pro drivers in
-> [notime2d8/woa-rockchip](https://github.com/notime2d8/woa-rockchip/tree/vita-nova).
+> **Fork for the RG Vita Pro**, version 0.0.11.17. It runs on Windows 11 23H2,
+> is faster (up to about 500 Mbit/s), has WPA3 on by default and restarts
+> cleanly. To install Windows, use
+> [windows-on-rk35xx](https://github.com/notime2d8/windows-on-rk35xx). The
+> `indiedroid-nova` branch is the Wi-Fi driver of the Indiedroid Nova.
 
 [English](README.md)
 
