@@ -4,7 +4,7 @@
 
 > **RG Vita Pro branch.** This `rg-vita-pro` branch carries the changes
 > that run this driver on the Anbernic RG Vita Pro (RK3576) under Windows 11
-> 23H2, as version 0.0.11.14:
+> 23H2, as version 0.0.11.17:
 >
 > - Installs on Windows 11 ARM64 22621 (23H2) and later, not only 26100.
 > - Start and stop: a DMA heap whose blocks are still in use when the device
@@ -20,9 +20,13 @@
 >   both threads at priority 16 (`WorkerPriority`, `NapiInline`). On the
 >   Vita Pro (HE80, PC on Wi-Fi with the same access point) TCP went from
 >   200-269 to 391-503 Mbit/s down and from 216-276 to 327-410 Mbit/s up.
+> - The MIC of protected management frames is checked in software too.
+>
+> The `indiedroid-nova` branch is the Indiedroid Nova's Wi-Fi driver
+> (RTL8821CS over SDIO) on the same base.
 >
 > Used with the RG Vita Pro drivers in
-> [notime2d8/woa-rk3576](https://github.com/notime2d8/woa-rk3576/tree/rg-vita-pro).
+> [notime2d8/woa-rockchip](https://github.com/notime2d8/woa-rockchip/tree/vita-nova).
 
 This project supplies a driver for the Realtek RTL8852BE (Wi-Fi 6 and Bluetooth) on Windows 11 ARM64. The driver is based on the rtw89 driver from the Linux kernel.
 

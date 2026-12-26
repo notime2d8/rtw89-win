@@ -2,7 +2,7 @@
 
 > **RG Vita Pro branch.** This `rg-vita-pro` branch carries the changes
 > that run this driver on the Anbernic RG Vita Pro (RK3576) under Windows 11
-> 23H2, as version 0.0.11.14:
+> 23H2, as version 0.0.11.17:
 >
 > - Installs on Windows 11 ARM64 22621 (23H2) and later, not only 26100.
 > - Start and stop: a DMA heap whose blocks are still in use when the device
@@ -20,7 +20,7 @@
 >   200-269 to 391-503 Mbit/s down and from 216-276 to 327-410 Mbit/s up.
 >
 > Used with the RG Vita Pro drivers in
-> [notime2d8/woa-rk3576](https://github.com/notime2d8/woa-rk3576/tree/rg-vita-pro).
+> [notime2d8/woa-rockchip](https://github.com/notime2d8/woa-rockchip/tree/vita-nova).
 
 [English](README.md)
 
