@@ -30,7 +30,8 @@
  */
 #include "mac.h"
 
-#define RX_FIFO_MAX                     256
+/* One reorder release: 64 MPDUs, each with several small MSDUs. */
+#define RX_FIFO_MAX                     1024
 #define MAC_HDR_LEN                     24
 #define FC_DATA_FROMDS                  (IEEE80211_FTYPE_DATA | IEEE80211_STYPE_DATA | IEEE80211_FCTL_FROMDS)
 

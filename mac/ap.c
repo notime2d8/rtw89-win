@@ -42,7 +42,7 @@
 #define AP_TX_INFLIGHT_MAX              64
 #define AP_TX_INFLIGHT_LOW              32
 #define AP_MGMT_INFLIGHT_MAX            32
-#define AP_RX_FIFO_MAX                  256
+#define AP_RX_FIFO_MAX                  1024
 #define AP_PS_Q_MAX                     64
 #define AP_PS_TTL_MS                    10000   /* a sleeping client's buffer not served this long is dropped
 						   (mac80211 STA_TX_BUFFER_EXPIRE, its minimum) */
