@@ -155,10 +155,7 @@ RtwWifiEnsureStarted (
 {
   LONG  Ret;
 
-  if (W->Started) {
-    return 0;
-  }
-
+  // Always ask, also when W->Started: a hardware restart that failed leaves the mac layer stopped
   if (!W->HwReady || W->PoweredDown || !W->Dev->Probed) {
     return -RTW_ENODEV;
   }
