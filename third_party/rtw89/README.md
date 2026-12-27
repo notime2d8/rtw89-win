@@ -48,7 +48,7 @@ than the ones the v7.4 rewrite of `coex.c` was made for. These changes are in `c
 - Bluetooth's state is read from the scoreboard register, also when Wi-Fi starts (chips without BTC_FEAT_H2C_MACRO)
 - entering power saving stops when Bluetooth audio needs Wi-Fi awake (all versions)
 
-Two smaller changes: `core.c` offers the interface types and combinations of v7.2 (no P2P device, one station), and
+Three smaller changes: `core.h` takes received frames from cached memory, `core.c` offers the interface types and combinations of v7.2 (no P2P device, one station), and
 `fw.c` uploads the wildcard probe requests of v7.4 only for Wi-Fi 7 chips, the only ones that use them.
 
 The changed files have the blob id of the changed file below, not that of v7.4.
@@ -66,7 +66,7 @@ To check a file against the upstream commit, compare `git hash-object <file>` wi
 | coex.c | 452942 | e6b16b7f6651d9c3bf1b7058e43a93b60d25e17f |
 | coex.h | 11943 | 38ffd0eff2c3781adb673cfaf2c5c47c500ac95b |
 | core.c | 230570 | 492e040e734c5f916dcb9f64ed134c73c3998746 |
-| core.h | 239391 | ed8980387af78fcb8ae69d68b388fc4b3be3a37a |
+| core.h | 239557 | 09f7284218952fc9082d820c204585f18abae206 |
 | debug.h | 2704 | f53d8acbd0d252202bb25f6e25de052655a37609 |
 | efuse_be.c | 16603 | 825274bd7c4144c57f7bbc583ec24083bb4ab4f1 |
 | efuse.c | 13234 | 89d4b1b865f8ff6f6a9686e636ef51733740ff7f |
