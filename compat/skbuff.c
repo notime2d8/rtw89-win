@@ -31,7 +31,7 @@ static void free_data (u8 *p, u8 from_heap)
 static LIST_HEAD(skb_all);
 static spinlock_t skb_all_lock;         /* zero = unlocked */
 
-struct sk_buff *__alloc_skb (unsigned int size, gfp_t gfp)
+static struct sk_buff *skb_new (unsigned int size, gfp_t gfp, bool dma)
 {
 	struct sk_buff *skb = kzalloc(sizeof(*skb), gfp);
 	unsigned long flags;
@@ -39,7 +39,10 @@ struct sk_buff *__alloc_skb (unsigned int size, gfp_t gfp)
 	if (!skb)
 		return NULL;
 	size = ALIGN(size ? size : 1, 8);
-	skb->head = alloc_data(size, &skb->dma_heap);
+	if (dma)
+		skb->head = alloc_data(size, &skb->dma_heap);
+	else
+		skb->head = rtwk_alloc(size, 0);        /* kzalloc: dma_heap is 0 */
 	if (!skb->head) {
 		kfree(skb);
 		return NULL;
@@ -51,6 +54,17 @@ struct sk_buff *__alloc_skb (unsigned int size, gfp_t gfp)
 	list_add_tail(&skb->all, &skb_all);
 	spin_unlock_irqrestore(&skb_all_lock, flags);
 	return skb;
+}
+
+struct sk_buff *__alloc_skb (unsigned int size, gfp_t gfp)
+{
+	return skb_new(size, gfp, true);
+}
+
+/* In cached memory: for frames that only the processor touches (the DMA heap is uncached). */
+struct sk_buff *alloc_skb_cached (unsigned int size, gfp_t gfp)
+{
+	return skb_new(size, gfp, false);
 }
 
 struct sk_buff *__dev_alloc_skb (unsigned int len, gfp_t gfp)

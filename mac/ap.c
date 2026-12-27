@@ -1739,7 +1739,7 @@ static void ap_fifo_put (struct mac_hw *mh, const u8 *sa, const u8 *da, __le16 s
 		AP_COUNT(rx_dropped);
 		return;
 	}
-	skb = alloc_skb(MAC_HDR_LEN + len, GFP_ATOMIC);
+	skb = alloc_skb_cached(MAC_HDR_LEN + len, GFP_ATOMIC);
 	if (!skb) {
 		AP_COUNT(rx_dropped);
 		return;

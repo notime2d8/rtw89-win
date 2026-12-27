@@ -70,7 +70,7 @@ static void rx_fifo_put (struct mac_hw *mh, const u8 *da, const u8 *bssid, const
 		MAC_COUNT(rx_dropped_full);
 		return;
 	}
-	skb = alloc_skb(MAC_HDR_LEN + len, GFP_ATOMIC);
+	skb = alloc_skb_cached(MAC_HDR_LEN + len, GFP_ATOMIC);
 	if (!skb) {
 		MAC_COUNT(rx_dropped_full);
 		return;

@@ -9326,7 +9326,11 @@ static inline struct sk_buff *rtw89_alloc_skb_for_rx(struct rtw89_dev *rtwdev,
 		return skb;
 	}
 
-	return dev_alloc_skb(length);
+	/* rtw89win: only the processor touches it, so not from the uncached DMA heap */
+	skb = alloc_skb_cached(length + NET_SKB_PAD, GFP_ATOMIC);
+	if (skb)
+		skb_reserve(skb, NET_SKB_PAD);
+	return skb;
 }
 
 static inline bool rtw89_core_is_tx_wait(struct rtw89_dev *rtwdev,

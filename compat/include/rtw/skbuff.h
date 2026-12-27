@@ -54,6 +54,7 @@ struct sk_buff_head {
 #define NET_IP_ALIGN            0
 
 struct sk_buff *__alloc_skb (unsigned int size, gfp_t gfp);
+struct sk_buff *alloc_skb_cached (unsigned int size, gfp_t gfp);        /* never for the chip's DMA */
 #define alloc_skb(size, gfp)            __alloc_skb(size, gfp)
 #define dev_alloc_skb(len)              __dev_alloc_skb(len, GFP_ATOMIC)
 struct sk_buff *__dev_alloc_skb (unsigned int len, gfp_t gfp);
