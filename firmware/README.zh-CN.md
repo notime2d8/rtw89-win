@@ -19,7 +19,7 @@
 
 | 放到 | linux-firmware 中的路径 | 大小（字节） | SHA256（测过的） | 用途 |
 |---|---|---|---|---|
-| `firmware\rtw8852b_fw-2.bin` | `rtw89/rtw8852b_fw-2.bin` | 1 554 594 | `6ff6aeb56bb5b85cba333b755f8cc1dbfe9ff6e5b16e39f6ba01ce7f1eaa7714` | Wi-Fi 固件，放入 Wi-Fi 驱动包 |
+| `firmware\rtw8852b_fw-2.bin` | `rtw89/rtw8852b_fw-2.bin` | 1 557 058 | `24b336d8fba537487748d2504e951dcb6da18854de61e265ec893e00d200a678` | Wi-Fi 固件，放入 Wi-Fi 驱动包 |
 | `firmware\rtl_bt\rtl8852bu_fw.bin` | `rtl_bt/rtl8852bu_fw.bin` | 74 324 | `f1e0427317f147a78606ede85f3f8977ed0ab85c41c6b525560e5bd5a51e5818` | 蓝牙补丁，放入蓝牙驱动包 |
 | `firmware\rtl_bt\rtl8852bu_config.bin` | `rtl_bt/rtl8852bu_config.bin`（见[取得文件](#get)） | 6 | `6c28a3f07c6a30ed208c4b64862a23f02b7d93543ea980edd24df16bab45095f` | 蓝牙补丁的配置文件，放入蓝牙驱动包 |
 
@@ -32,7 +32,7 @@
 
 | 文件 | 测过的文件的来源 |
 |---|---|
-| `rtw8852b_fw-2.bin`（固件版本 0.29.29.18） | 提交 `f97831a2895009967c50f94f6591787e6fbe3bd7` |
+| `rtw8852b_fw-2.bin`（固件版本 0.29.29.19） | 提交 `b00ffa5871dc5ba33953775ec0b269a90790ecff` |
 | `rtl8852bu_fw.bin`（蓝牙补丁版本 `0xdbc6b20f`）、`rtl8852bu_config.bin` | 提交 `3b128b6069267b60a46a4074c383183177ee6e6d` |
 
 测过的蓝牙文件取自 Ubuntu 24.04 的软件包 `linux-firmware` `20240318.git3b128b60-0ubuntu2.25`，与上述提交中的文件逐字节相同。这些文件在 linux-firmware 中的更新版本哈希不同，未经测试。
@@ -48,7 +48,7 @@
 1. 设置提交号和下载地址。
 
    ```powershell
-   $c1 = 'f97831a2895009967c50f94f6591787e6fbe3bd7'
+   $c1 = 'b00ffa5871dc5ba33953775ec0b269a90790ecff'
    $c2 = '3b128b6069267b60a46a4074c383183177ee6e6d'
    $base = 'https://gitlab.com/kernel-firmware/linux-firmware/-/raw'
    ```
@@ -93,7 +93,7 @@
 2. 检出测过的 Wi-Fi 固件。
 
    ```powershell
-   git -C ..\linux-firmware checkout f97831a2895009967c50f94f6591787e6fbe3bd7 -- rtw89/rtw8852b_fw-2.bin
+   git -C ..\linux-firmware checkout b00ffa5871dc5ba33953775ec0b269a90790ecff -- rtw89/rtw8852b_fw-2.bin
    ```
 
 3. 检出蓝牙的两个文件。

@@ -19,7 +19,7 @@
 
 | Put in | Path in linux-firmware | Size (bytes) | SHA256 (tested) | Purpose |
 |---|---|---|---|---|
-| `firmware\rtw8852b_fw-2.bin` | `rtw89/rtw8852b_fw-2.bin` | 1 554 594 | `6ff6aeb56bb5b85cba333b755f8cc1dbfe9ff6e5b16e39f6ba01ce7f1eaa7714` | Wi-Fi firmware, for the Wi-Fi driver package |
+| `firmware\rtw8852b_fw-2.bin` | `rtw89/rtw8852b_fw-2.bin` | 1 557 058 | `24b336d8fba537487748d2504e951dcb6da18854de61e265ec893e00d200a678` | Wi-Fi firmware, for the Wi-Fi driver package |
 | `firmware\rtl_bt\rtl8852bu_fw.bin` | `rtl_bt/rtl8852bu_fw.bin` | 74 324 | `f1e0427317f147a78606ede85f3f8977ed0ab85c41c6b525560e5bd5a51e5818` | Bluetooth patch, for the Bluetooth driver package |
 | `firmware\rtl_bt\rtl8852bu_config.bin` | `rtl_bt/rtl8852bu_config.bin` (see [Get the files](#get)) | 6 | `6c28a3f07c6a30ed208c4b64862a23f02b7d93543ea980edd24df16bab45095f` | Configuration file of the Bluetooth patch, for the Bluetooth driver package |
 
@@ -32,7 +32,7 @@ The 3 tested files come from two commits of linux-firmware:
 
 | File | Source of the tested file |
 |---|---|
-| `rtw8852b_fw-2.bin` (firmware version 0.29.29.18) | Commit `f97831a2895009967c50f94f6591787e6fbe3bd7` |
+| `rtw8852b_fw-2.bin` (firmware version 0.29.29.19) | Commit `b00ffa5871dc5ba33953775ec0b269a90790ecff` |
 | `rtl8852bu_fw.bin` (Bluetooth patch version `0xdbc6b20f`), `rtl8852bu_config.bin` | Commit `3b128b6069267b60a46a4074c383183177ee6e6d` |
 
 The tested Bluetooth files come from the Ubuntu 24.04 package `linux-firmware` `20240318.git3b128b60-0ubuntu2.25`. These files are identical, byte for byte, to the files in the commit above. Newer versions of these files in linux-firmware have different hashes. The tests did not use these newer versions.
@@ -48,7 +48,7 @@ On the build PC, open PowerShell 7 in the root directory of the repository. Do a
 1. Set the commit IDs and the download address.
 
    ```powershell
-   $c1 = 'f97831a2895009967c50f94f6591787e6fbe3bd7'
+   $c1 = 'b00ffa5871dc5ba33953775ec0b269a90790ecff'
    $c2 = '3b128b6069267b60a46a4074c383183177ee6e6d'
    $base = 'https://gitlab.com/kernel-firmware/linux-firmware/-/raw'
    ```
@@ -93,7 +93,7 @@ On the build PC (PowerShell 7 and git are necessary), in the root directory of t
 2. Get the tested Wi-Fi firmware file.
 
    ```powershell
-   git -C ..\linux-firmware checkout f97831a2895009967c50f94f6591787e6fbe3bd7 -- rtw89/rtw8852b_fw-2.bin
+   git -C ..\linux-firmware checkout b00ffa5871dc5ba33953775ec0b269a90790ecff -- rtw89/rtw8852b_fw-2.bin
    ```
 
 3. Get the two tested Bluetooth files.
