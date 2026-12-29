@@ -2,7 +2,7 @@
 
 [中文](README.zh-CN.md)
 
-> **Fork for the RG Vita Pro**, version 0.0.11.18. It runs on Windows 11 23H2,
+> **Fork for the RG Vita Pro**, version 0.0.11.20. It runs on Windows 11 23H2,
 > is faster (up to about 500 Mbit/s), has WPA3 on by default and restarts
 > cleanly. To install Windows, use
 > [windows-on-rk35xx](https://github.com/notime2d8/windows-on-rk35xx). The
