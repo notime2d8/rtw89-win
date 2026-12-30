@@ -70,34 +70,34 @@
        on 64-bit, which makes its array new ill-formed (C2956) -->
   <ItemGroup>
     <ClCompile Include="..\wificx\adapter.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\alloc.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\ap.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\command.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\connect.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\device.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\sae.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\scan.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\security.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\wificx\wfd.cpp">
-      <AdditionalOptions>/Zc:sizedDealloc- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:sizedDealloc- /forceInterlockedFunctions- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>

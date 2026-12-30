@@ -633,36 +633,38 @@ typedef struct { int counter; } atomic_t;
 typedef struct { s64 counter; } atomic64_t;
 typedef struct { atomic_t refs; } refcount_t;
 #define ATOMIC_INIT(i)                  { (i) }
+/* Linux: what returns a value is a full barrier too. For this target clang makes LDAXR/STLXR of it, which is none. */
+#define rtw_full_mb(op)                 ({ typeof(op) __r = (op); smp_mb(); __r; })
 #define atomic_read(v)                  __atomic_load_n(&(v)->counter, __ATOMIC_RELAXED)
 #define atomic_set(v, i)                __atomic_store_n(&(v)->counter, (i), __ATOMIC_RELAXED)
 #define atomic_add(i, v)                ((void)__atomic_fetch_add(&(v)->counter, (i), __ATOMIC_RELAXED))
 #define atomic_sub(i, v)                ((void)__atomic_fetch_sub(&(v)->counter, (i), __ATOMIC_RELAXED))
 #define atomic_inc(v)                   atomic_add(1, v)
 #define atomic_dec(v)                   atomic_sub(1, v)
-#define atomic_add_return(i, v)         __atomic_add_fetch(&(v)->counter, (i), __ATOMIC_SEQ_CST)
-#define atomic_sub_return(i, v)         __atomic_sub_fetch(&(v)->counter, (i), __ATOMIC_SEQ_CST)
+#define atomic_add_return(i, v)         rtw_full_mb(__atomic_add_fetch(&(v)->counter, (i), __ATOMIC_SEQ_CST))
+#define atomic_sub_return(i, v)         rtw_full_mb(__atomic_sub_fetch(&(v)->counter, (i), __ATOMIC_SEQ_CST))
 #define atomic_inc_return(v)            atomic_add_return(1, v)
 #define atomic_dec_return(v)            atomic_sub_return(1, v)
 #define atomic_dec_and_test(v)          (atomic_dec_return(v) == 0)
 #define atomic_inc_and_test(v)          (atomic_inc_return(v) == 0)
-#define atomic_fetch_add(i, v)          __atomic_fetch_add(&(v)->counter, (i), __ATOMIC_SEQ_CST)
-#define atomic_xchg(v, n)               __atomic_exchange_n(&(v)->counter, (n), __ATOMIC_SEQ_CST)
-#define atomic_cmpxchg(v, o, n)         ({ typeof((v)->counter) __o = (o); __atomic_compare_exchange_n(&(v)->counter, &__o, (n), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); __o; })
+#define atomic_fetch_add(i, v)          rtw_full_mb(__atomic_fetch_add(&(v)->counter, (i), __ATOMIC_SEQ_CST))
+#define atomic_xchg(v, n)               rtw_full_mb(__atomic_exchange_n(&(v)->counter, (n), __ATOMIC_SEQ_CST))
+#define atomic_cmpxchg(v, o, n)         ({ typeof((v)->counter) __o = (o); __atomic_compare_exchange_n(&(v)->counter, &__o, (n), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); smp_mb(); __o; })
 #define atomic64_read(v)                atomic_read(v)
 #define atomic64_set(v, i)              atomic_set(v, i)
 #define atomic64_inc(v)                 atomic_inc(v)
 #define atomic64_add(i, v)              atomic_add(i, v)
 #define atomic64_inc_return(v)          atomic_inc_return(v)
 #define atomic64_add_return(i, v)       atomic_add_return(i, v)
-#define cmpxchg(p, o, n)                ({ typeof(*(p)) __o = (o); __atomic_compare_exchange_n(p, &__o, (n), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); __o; })
-#define xchg(p, n)                      __atomic_exchange_n(p, n, __ATOMIC_SEQ_CST)
+#define cmpxchg(p, o, n)                ({ typeof(*(p)) __o = (o); __atomic_compare_exchange_n(p, &__o, (n), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); smp_mb(); __o; })
+#define xchg(p, n)                      rtw_full_mb(__atomic_exchange_n(p, n, __ATOMIC_SEQ_CST))
 #define refcount_set(r, n)              atomic_set(&(r)->refs, n)
 #define refcount_read(r)                atomic_read(&(r)->refs)
 #define refcount_inc(r)                 atomic_inc(&(r)->refs)
 #define refcount_dec(r)                 atomic_dec(&(r)->refs)
 #define refcount_dec_and_test(r)        atomic_dec_and_test(&(r)->refs)
 static inline bool refcount_inc_not_zero (refcount_t *r)
-{ int c = atomic_read(&r->refs); while (c) { if (__atomic_compare_exchange_n(&r->refs.counter, &c, c + 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return true; } return false; }
+{ int c = atomic_read(&r->refs); while (c) { if (__atomic_compare_exchange_n(&r->refs.counter, &c, c + 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) { smp_mb(); return true; } } return false; }
 
 /* ---- bitmaps (unsigned long words = 32 bits) ---- */
 #define DECLARE_BITMAP(name, bits)      unsigned long name[BITS_TO_LONGS(bits)]
@@ -671,9 +673,9 @@ static inline void clear_bit (unsigned long nr, volatile unsigned long *a) { __a
 static inline void change_bit (unsigned long nr, volatile unsigned long *a) { __atomic_fetch_xor(&a[BIT_WORD(nr)], BIT_MASK(nr), __ATOMIC_RELAXED); }
 static inline bool test_bit (unsigned long nr, const volatile unsigned long *a) { return (a[BIT_WORD(nr)] >> (nr % BITS_PER_LONG)) & 1; }
 static inline bool test_and_set_bit (unsigned long nr, volatile unsigned long *a)
-{ return (__atomic_fetch_or(&a[BIT_WORD(nr)], BIT_MASK(nr), __ATOMIC_SEQ_CST) & BIT_MASK(nr)) != 0; }
+{ return (rtw_full_mb(__atomic_fetch_or(&a[BIT_WORD(nr)], BIT_MASK(nr), __ATOMIC_SEQ_CST)) & BIT_MASK(nr)) != 0; }
 static inline bool test_and_clear_bit (unsigned long nr, volatile unsigned long *a)
-{ return (__atomic_fetch_and(&a[BIT_WORD(nr)], ~BIT_MASK(nr), __ATOMIC_SEQ_CST) & BIT_MASK(nr)) != 0; }
+{ return (rtw_full_mb(__atomic_fetch_and(&a[BIT_WORD(nr)], ~BIT_MASK(nr), __ATOMIC_SEQ_CST)) & BIT_MASK(nr)) != 0; }
 static inline void __set_bit (unsigned long nr, volatile unsigned long *a) { a[BIT_WORD(nr)] |= BIT_MASK(nr); }
 static inline void __clear_bit (unsigned long nr, volatile unsigned long *a) { a[BIT_WORD(nr)] &= ~BIT_MASK(nr); }
 static inline void __assign_bit (unsigned long nr, volatile unsigned long *a, bool v) { if (v) __set_bit(nr, a); else __clear_bit(nr, a); }
