@@ -29,6 +29,23 @@ int rtw_linux_probe (const struct rtw_pci_info *info);  /* PASSIVE; runs the 885
 void rtw_linux_remove (void);                           /* PASSIVE; stops (rtw_linux_stop), pci_driver remove,
 							   then frees devm memory */
 int rtw_linux_probed (void);
+
+/* rtw88win: the SDIO function the KMDF driver bound (driver\sdio.c), probed with the chip's sdio_driver
+   (rtw8821cs.c, module_sdio_driver) instead of a PCI device */
+struct rtw_sdio_info {
+	void *os_func;                  /* passed back in rtwk_sdio_* */
+	uint16_t vendor, device;        /* from the function's CIS (SD\VID_vvvv&PID_dddd) */
+	uint8_t function;               /* SDIO function number */
+	uint8_t bus_width;              /* 1 or 4 */
+	uint8_t uhs;                    /* 1: SDIO 3.0 bus mode (rtw88 then uses indirect register access) */
+	uint8_t reserved;
+	uint32_t clock_khz;
+	uint32_t max_blk_size;          /* function and host block limit (512) */
+	uint32_t max_blk_count;         /* per CMD53 (511) */
+};
+int rtw_linux_probe_sdio (const struct rtw_sdio_info *info);   /* PASSIVE */
+void rtw_linux_sdio_irq (void);         /* PASSIVE: the card interrupt from the SD bus; runs the sdio irq handler
+					   with the host claimed, like Linux's sdio_irq_thread */
 int rtw_linux_isr (void);                               /* DIRQL; 0 not ours, 1 handled, 2 handled + DPC wanted */
 void rtw_linux_irq_dpc (void);                          /* DISPATCH_LEVEL */
 
@@ -402,9 +419,10 @@ struct rtw_conn_cand {
 	uint8_t band;                   /* NL80211_BAND_* */
 	uint8_t channel;
 	uint16_t body_len;              /* beacon or probe response body, from the Timestamp field on */
-	uint16_t reserved;
+	uint16_t has_pmkid;             /* pmkid is valid: the OS has a cached PMK (WPA3-SAE) for this BSS */
 	uint32_t body_off;              /* offset of the body in rtw_connect_req.bodies */
-};                                      /* 16 bytes */
+	uint8_t pmkid[16];
+};                                      /* 32 bytes */
 struct rtw_connect_req {
 	uint8_t ssid_len;
 	uint8_t ssid[32];
@@ -419,7 +437,7 @@ struct rtw_connect_req {
 					   first it offers of SAE, PSK); 0 = auth only */
 	uint8_t reserved2[3];
 	const uint8_t *ies;             /* like bodies */
-};                                      /* 128 bytes */
+};                                      /* 192 bytes */
 #define RTW_CONN_EV_ATTEMPT     0x1     /* one candidate is done: rtw_linux_conn_get() has its result */
 #define RTW_CONN_EV_CONNECTED   0x2
 #define RTW_CONN_EV_FAILED      0x4     /* all candidates failed (or the attempt was cancelled) */
@@ -532,7 +550,7 @@ void rtw_linux_set_exemptions (const struct rtw_exemption *list, uint32_t n);
  * Management frame protection and SAE. The 8852B does not protect management frames itself, so
  * the mac layer does CCMP and BIP for them in software (mac\pmf.c, AES of the kernel's CNG: driver\crypto.c).
  */
-#define RTW_PMF_OFF             0       /* Parameters\Pmf = 0 (the default): no MFP capability, no SAE */
+#define RTW_PMF_OFF             0       /* Parameters\Pmf = 0: no MFP capability, no SAE */
 #define RTW_PMF_ON              1       /* MFP, no SAE */
 #define RTW_PMF_SAE             2       /* MFP and SAE */
 /* PASSIVE, after a probe (the caller serializes it with probe/remove). Returns the mode in effect: the one asked for,

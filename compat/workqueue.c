@@ -107,7 +107,6 @@ struct workqueue_struct *alloc_workqueue (const char *fmt, unsigned int flags, i
 	struct workqueue_struct *wq = kzalloc(sizeof(*wq), GFP_KERNEL);
 	va_list ap;
 
-	(void)flags;
 	(void)max_active;
 	if (!wq)
 		return NULL;
@@ -121,6 +120,9 @@ struct workqueue_struct *alloc_workqueue (const char *fmt, unsigned int flags, i
 		kfree(wq);
 		return NULL;
 	}
+	/* rtw89win 0.0.11.13: LOW_REALTIME_PRIORITY for the threads that move frames */
+	if (flags & WQ_HIGHPRI)
+		rtwk_thread_set_priority(wq->thread, 16);
 	return wq;
 }
 

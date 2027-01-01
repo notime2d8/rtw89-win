@@ -13,6 +13,7 @@
 #include <rtw/skbuff.h>
 #include <rtw/bus.h>
 #include <rtw/freebsd.h>
+#include <rtw/rtw88.h>
 
 /* linux/average.h: exponentially weighted moving average (the kernel's results, rtw89 reads them as RSSI/SNR/EVM).
  * The average is kept scaled by 2^precision. The first sample sets it; each later sample s gives

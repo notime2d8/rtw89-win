@@ -6,12 +6,26 @@
  */
 #include <rtw/linux.h>
 
+/*
+ * The SDIO write of an skb is rounded up to whole blocks (sdio_align_size(), at most 512 bytes each), so it reads
+ * past the data. Linux gets away with it; here the MDL then covers a page that may not exist: bug check 0x1A/0x1240
+ * at the first large frame, when connecting (Nova, 2026-12-22). Every buffer has one block more than its skb says.
+ */
+#define SKB_BUS_PAD	512u
+
 static u8 *alloc_data (unsigned int size, u8 *from_heap)
 {
-	u8 *p = rtwk_dma_heap_alloc(size);
+	u8 *p;
 
+	if (size > UINT_MAX - SKB_BUS_PAD)
+		return NULL;
+	p = rtwk_dma_heap_alloc(size + SKB_BUS_PAD);
 	*from_heap = p != NULL;
-	return p ? p : rtwk_alloc(size, 0);
+	if (!p)
+		p = rtwk_alloc(size + SKB_BUS_PAD, 0);
+	if (p)
+		memset(p + size, 0, SKB_BUS_PAD);
+	return p;
 }
 
 static void free_data (u8 *p, u8 from_heap)
@@ -68,6 +82,8 @@ void kfree_skb (struct sk_buff *skb)
 
 	if (!skb)
 		return;
+	if (skb->tx_lost)
+		skb->tx_lost(skb);
 	spin_lock_irqsave(&skb_all_lock, flags);
 	list_del(&skb->all);
 	spin_unlock_irqrestore(&skb_all_lock, flags);
@@ -204,6 +220,23 @@ int pskb_expand_head (struct sk_buff *skb, int nhead, int ntail, gfp_t gfp)
 	skb->mac_header = (u16)(skb->mac_header + nhead);
 	skb->network_header = (u16)(skb->network_header + nhead);
 	skb->transport_header = (u16)(skb->transport_header + nhead);
+	return 0;
+}
+
+/* zero pad bytes behind the data; skb->len stays, as in Linux */
+int __skb_pad (struct sk_buff *skb, int pad, bool free_on_error)
+{
+	int more = pad - skb_tailroom(skb), ret;
+
+	if (more > 0) {
+		ret = pskb_expand_head(skb, 0, more, GFP_ATOMIC);
+		if (ret) {
+			if (free_on_error)
+				kfree_skb(skb);
+			return ret;
+		}
+	}
+	memset(skb_tail_pointer(skb), 0, pad);
 	return 0;
 }
 

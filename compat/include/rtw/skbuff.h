@@ -39,6 +39,7 @@ struct sk_buff {
 	u8 *end;
 	u8 dma_heap;            /* head came from rtwk_dma_heap_alloc */
 	u32 mac_tag;            /* mac layer (mac/tx.c): what a frame it sent is; rtw89 never touches it, unlike cb */
+	void (*tx_lost)(struct sk_buff *skb);   /* mac layer: freed by the driver without a tx status */
 	struct list_head all;   /* every live skb (compat/skbuff.c), for rtw_skb_reclaim() */
 };
 void rtw_skb_reclaim (void);    /* frees the skbs left once the driver is gone */
@@ -69,6 +70,7 @@ struct sk_buff *skb_copy (const struct sk_buff *skb, gfp_t gfp);
 struct sk_buff *skb_copy_expand (const struct sk_buff *skb, int headroom, int tailroom, gfp_t gfp);
 struct sk_buff *skb_clone (struct sk_buff *skb, gfp_t gfp);
 int pskb_expand_head (struct sk_buff *skb, int nhead, int ntail, gfp_t gfp);
+int __skb_pad (struct sk_buff *skb, int pad, bool free_on_error);
 void skb_trim (struct sk_buff *skb, unsigned int len);
 #define __skb_trim(skb, len)            skb_trim(skb, len)
 

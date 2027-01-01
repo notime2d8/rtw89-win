@@ -1483,7 +1483,12 @@ static inline void
 ieee80211_purge_tx_queue(struct ieee80211_hw *hw,
     struct sk_buff_head *skbs)
 {
-	TODO();
+	struct sk_buff *skb;
+
+	/* skb->tx_lost gives back the slot or the count; the state machine is not told (mac/tx.c mac_tx_lost) */
+	(void)hw;
+	while ((skb = __skb_dequeue(skbs)))
+		kfree_skb(skb);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1562,13 +1567,23 @@ ieee80211_iter_keys(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 }
 
 static inline void
-ieee80211_iter_keys_rcu(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+ieee80211_iter_keys_atomic(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
     void(*iterfunc)(struct ieee80211_hw *, struct ieee80211_vif *,
         struct ieee80211_sta *, struct ieee80211_key_conf *, void *),
     void *arg)
 {
 	linuxkpi_ieee80211_iterate_keys(hw, vif, iterfunc, arg, true);
 }
+
+/* the name before Linux 7.5 */
+#define ieee80211_iter_keys_rcu ieee80211_iter_keys_atomic
+
+/* the interfaces that are up, with wiphy->mtx held */
+struct ieee80211_vif *__ieee80211_iterate_active_interfaces(struct ieee80211_hw *hw,
+    struct ieee80211_vif *prev);
+#define for_each_active_interface(vif, hw)				\
+	for ((vif) = __ieee80211_iterate_active_interfaces(hw, NULL); (vif); \
+	     (vif) = __ieee80211_iterate_active_interfaces(hw, vif))
 
 static __inline void
 ieee80211_iter_chan_contexts_atomic(struct ieee80211_hw *hw,

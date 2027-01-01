@@ -67,7 +67,10 @@ int rtwk_event_wait (void *e, int64_t timeout_us);
 /* kernel threads (PASSIVE_LEVEL) */
 void *rtwk_thread_start (void (*fn)(void *ctx), void *ctx);
 void rtwk_thread_join (void *thread);
+/* sets the priority of a thread from rtwk_thread_start (WQ_HIGHPRI queues) */
+void rtwk_thread_set_priority (void *thread, int priority);
 int rtwk_current_irql (void);
+void *rtwk_current_thread (void);                     /* identity of the calling thread (PsGetCurrentThread) */
 
 /* timer: callback runs at DISPATCH_LEVEL */
 void rtwk_timer_init (void *t, void (*fn)(void *ctx), void *ctx);
@@ -99,6 +102,17 @@ void rtwk_dma_sync (const void *va, size_t size, int to_device);
 /* PCI configuration space of the bound device; return bytes transferred */
 uint32_t rtwk_pci_cfg_read (void *os_dev, uint32_t offset, void *buf, uint32_t len);
 uint32_t rtwk_pci_cfg_write (void *os_dev, uint32_t offset, const void *buf, uint32_t len);
+
+/* SDIO (rtw88win, driver\sdio.c): the bound function on the Windows SD bus. PASSIVE_LEVEL. 0 or -errno.
+   CMD52 to function fn (0: CCCR/FBR); write: val is written, *out (may be NULL) gets the card's read-after-write
+   value. CMD53: len bytes, block mode when block != 0 (len = count * block size), incrementing address when incr.
+   buf is non-paged memory. */
+int rtwk_sdio_rw_direct (void *os_func, uint32_t fn, int write, uint32_t addr, uint8_t val, uint8_t *out);
+int rtwk_sdio_rw_extended (void *os_func, uint32_t fn, int write, uint32_t addr, int incr, int block, void *buf,
+	uint32_t len);
+int rtwk_sdio_enable (void *os_func, int enable);               /* the function's I/O enable (CCCR IOEx) */
+int rtwk_sdio_set_block_size (void *os_func, uint32_t size);
+int rtwk_sdio_irq_enable (void *os_func, int enable);           /* card interrupt -> rtw_linux_sdio_irq() */
 
 /* firmware: reads <driver directory>\<basename of name> into rtwk_alloc() memory; 0 on success */
 int rtwk_firmware_load (const char *name, void **data, size_t *size);
