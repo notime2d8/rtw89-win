@@ -36,26 +36,4 @@ void linuxkpi_ieee80211_txq_get_depth (struct ieee80211_txq *txq, unsigned long 
 
 /* The TX block ack session calls (start/stop_tx_ba_session, the cb_irqsafe variants) are in agg.c. */
 
-/* ---- chanctx emulation: rtw89 only uses it with firmware lacking SCAN_OFFLOAD/BEACON_FILTER (not ours) ---- */
-int ieee80211_emulate_add_chanctx (struct ieee80211_hw *hw, struct ieee80211_chanctx_conf *conf)
-{
-	MAC_TODO();
-	return -EOPNOTSUPP;
-}
-
-void ieee80211_emulate_remove_chanctx (struct ieee80211_hw *hw, struct ieee80211_chanctx_conf *conf)
-{
-	MAC_TODO();
-}
-
-void ieee80211_emulate_change_chanctx (struct ieee80211_hw *hw, struct ieee80211_chanctx_conf *conf, uint32_t changed)
-{
-	MAC_TODO();
-}
-
-int ieee80211_emulate_switch_vif_chanctx (struct ieee80211_hw *hw, struct ieee80211_vif_chanctx_switch *vifs, int n_vifs,
-	enum ieee80211_chanctx_switch_mode mode)
-{
-	MAC_TODO();
-	return -EOPNOTSUPP;
-}
+/* chanctx emulation: drv.c (rtw88win) */

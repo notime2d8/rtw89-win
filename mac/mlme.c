@@ -10,7 +10,8 @@
  *   control port) -> WMM parameters -> vif_cfg_changed(ASSOC) -> link_info_changed(QOS, ERP, HT, ...).
  * Leaving goes the other way (flush, deauthentication, station off the list, states down to NOTEXIST,
  * vif_cfg_changed(ASSOC), BSSID cleared, WMM defaults, channel context released).
- * rtw89 v7.2 has no mgd_prepare_tx/mgd_complete_tx, so they are not called; it reports beacon loss from its
+ * mgd_prepare_tx (rtw88: out of deep power save, coexistence, RF calibration of the channel) runs before every
+ * authentication and association request; rtw89 v7.2 has none. rtw89 reports beacon loss from its
  * firmware beacon filter (CONNECTION_MONITOR), so beacons are not counted here.
  * Everything runs with wiphy->mtx held: rtw_linux_connect/cancel/disconnect, and conn.work/conn.timer, which take
  * the frames rx.c queues and the tx status tx.c records. Block ack agreements are agg.c's.
@@ -38,7 +39,7 @@
 #define MLME_TRIES                      3       /* authentication and association requests */
 #define MLME_TX_WAIT_MS                 500     /* a request's tx status, or the response when no status comes */
 #define MLME_RESP_WAIT_MS               100     /* the response after the request was acknowledged */
-#define MLME_HEARD_MS                   10000   /* a NO_IR/RADAR channel: the BSS must have been heard this recently */
+#define MLME_HEARD_MS                   30000   /* a NO_IR/RADAR channel: the BSS must have been heard this recently */
 #define MLME_PROBE_TRIES                3       /* Null frames after a beacon loss */
 #define MLME_PROBE_WAIT_MS              500
 #define MLME_TICK_MS                    1000    /* connected: link report check */
@@ -76,6 +77,7 @@
 #define RSN_CAP_MFPC                    0x0080
 #define RSNX_SAE_H2E                    0x20    /* RSNXE: field length 1 (bits 0-3 = 0), SAE hash-to-element */
 #define RSN_IE_LEN                      22      /* our RSN element */
+#define RSN_IE_PMKID_LEN                (RSN_IE_LEN + 2 + PMKID_LEN)    /* the same with a PMKID count and one PMKID */
 #define MLME_IES_MAX                    256     /* the OS's elements for the association request */
 #define MLME_COMEBACKS                  3       /* association comebacks per candidate */
 #define MLME_COMEBACK_MIN_MS            100
@@ -97,6 +99,7 @@ void mac_mlme_init (struct mac_hw *mh)
 	skb_queue_head_init(&c->rxq);
 	mac_agg_init(mh);
 	mac_pmf_init(mh);
+	mac_bcn_mon_init(mh);
 }
 
 /* ---- helpers ---- */
@@ -572,7 +575,7 @@ int mac_sta_move (struct mac_hw *mh, struct mac_sta *ms, enum ieee80211_sta_stat
 	while (ms->state != to) {
 		enum ieee80211_sta_state next = ms->state < to ? ms->state + 1 : ms->state - 1;
 
-		ret = mh->ops->sta_state(&mh->hw, &ms->mv->vif, &ms->sta, ms->state, next);
+		ret = mac_drv_sta_state(mh, &ms->mv->vif, &ms->sta, ms->state, next);
 		if (ret && next > ms->state) {
 			pr_err("mac: drv sta_state %d -> %d failed: %d", ms->state, next, ret);
 			return ret;
@@ -659,7 +662,7 @@ static void mlme_teardown (struct mac_hw *mh, u16 reason, bool tx)
 		if (was_assoc) {
 			vif->cfg.assoc = false;
 			vif->cfg.aid = 0;
-			mh->ops->vif_cfg_changed(hw, vif, BSS_CHANGED_ASSOC);
+			mac_drv_vif_cfg_changed(mh, vif, BSS_CHANGED_ASSOC);
 		}
 		vif->bss_conf.qos = false;
 		eth_zero_addr(mh->sta_vif->bssid);
@@ -669,7 +672,7 @@ static void mlme_teardown (struct mac_hw *mh, u16 reason, bool tx)
 		vif->bss_conf.use_short_slot = false;
 		vif->bss_conf.dtim_period = 0;
 		vif->bss_conf.ht_operation_mode = 0;
-		mh->ops->link_info_changed(hw, vif, &vif->bss_conf, BSS_CHANGED_BSSID | BSS_CHANGED_QOS |
+		mac_drv_link_info_changed(mh, vif, &vif->bss_conf, BSS_CHANGED_BSSID | BSS_CHANGED_QOS |
 					   BSS_CHANGED_HT | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_ERP_CTS_PROT |
 					   BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT);
 		mlme_wmm_default(mh, false);
@@ -686,6 +689,7 @@ static void mlme_teardown (struct mac_hw *mh, u16 reason, bool tx)
 	skb_queue_purge(&c->rxq);
 	c->authed = false;
 	c->mfp = false;
+	c->pmksa = false;
 	c->flags = 0;
 	WRITE_ONCE(c->state, RTW_CONN_IDLE);
 	mac_reg_disconnected(mh);       /* a Country element of the BSS no longer counts */
@@ -800,6 +804,16 @@ static void mlme_attempt_failed (struct mac_hw *mh, int status, u16 code)
 	struct mac_conn *c = &mh->conn;
 	u32 events = RTW_CONN_EV_ATTEMPT;
 
+	/* the AP did not take the cached PMK (status 53, or it does not answer): the same AP again with a full SAE */
+	if (c->pmksa && status != RTW_ASSOC_AUTH_NO_ACK && status != RTW_ASSOC_ASSOC_NO_ACK) {
+		pr_info("mac: connect: %pM did not take the cached PMK (status %d, 802.11 status %u); full SAE",
+			c->cand[c->cur].bssid, status, code);
+		mlme_teardown(mh, WLAN_REASON_DEAUTH_LEAVING, c->authed);
+		c->cand[c->cur].has_pmkid = false;
+		WRITE_ONCE(c->state, RTW_CONN_PREP);
+		wiphy_work_queue(mh->hw.wiphy, &c->work);
+		return;
+	}
 	pr_info("mac: connect: %pM failed, status %d (802.11 status %u)", c->cand[c->cur].bssid, status, code);
 	if (c->n_attempts < ARRAY_SIZE(c->attempts))
 		mlme_fill_info(mh, &c->attempts[c->n_attempts++], status, code);
@@ -861,12 +875,24 @@ void mac_mlme_peer_left (struct mac_hw *mh, u16 stype, u16 reason)
 }
 
 /* ---- authentication and association ---- */
+/* mac80211 drv_mgd_prepare_tx(), before each authentication (SAE frames too) and association request. rtw88 leaves
+   deep power save, tells the coexistence code and, once per channel, calibrates the RF there (its channel setting
+   leaves that to this callback): it may take some 100 ms, so the step timer is armed afterwards. */
+void mac_mlme_prepare_tx (struct mac_hw *mh, u16 stype)
+{
+	struct ieee80211_prep_tx_info info = { .subtype = stype };
+
+	if (mh->ops->mgd_prepare_tx)
+		mh->ops->mgd_prepare_tx(&mh->hw, mlme_vif(mh), &info);
+}
+
 static int mlme_send_auth (struct mac_hw *mh)
 {
 	struct mac_conn *c = &mh->conn;
 	struct sk_buff *skb;
 	u8 *body;
 
+	mac_mlme_prepare_tx(mh, IEEE80211_STYPE_AUTH);
 	skb = mac_mlme_frame(mh, IEEE80211_STYPE_AUTH, 6, &body);
 	if (!skb)
 		return -ENOMEM;
@@ -884,7 +910,8 @@ static int mlme_send_auth (struct mac_hw *mh)
 /* Our RSN element (802.11-2020 9.4.2.24): version 1, group CCMP, pairwise CCMP, the AKM of the attempt (PSK
    or SAE), capabilities: one replay counter each, MFPC with management frame protection, MFPR as well for SAE (WPA3
    requires it) or when the AP requires it. The group management cipher is the default BIP-CMAC-128, so its field
-   (and the PMKID count before it) is left out, as wpa_supplicant does. RSN_IE_LEN bytes. */
+   (and an empty PMKID count before it) is left out, as wpa_supplicant does. With a cached PMK (c->pmksa) its PMKID
+   follows. RSN_IE_LEN or RSN_IE_PMKID_LEN bytes. */
 static u8 *mlme_put_rsn (const struct mac_conn *c, u8 *p)
 {
 	u16 caps = 0;
@@ -895,7 +922,7 @@ static u8 *mlme_put_rsn (const struct mac_conn *c, u8 *p)
 			caps |= RSN_CAP_MFPR;
 	}
 	*p++ = WLAN_EID_RSN;
-	*p++ = RSN_IE_LEN - 2;
+	*p++ = (c->pmksa ? RSN_IE_PMKID_LEN : RSN_IE_LEN) - 2;
 	put_unaligned_le16(1, p);
 	put_unaligned_be32(RSN_CIPHER_CCMP, p + 2);
 	put_unaligned_le16(1, p + 6);
@@ -903,7 +930,13 @@ static u8 *mlme_put_rsn (const struct mac_conn *c, u8 *p)
 	put_unaligned_le16(1, p + 12);
 	put_unaligned_be32(c->auth == RTW_AUTH_SAE ? RSN_AKM_SAE : RSN_AKM_PSK, p + 14);
 	put_unaligned_le16(caps, p + 18);
-	return p + RSN_IE_LEN - 2;
+	p += RSN_IE_LEN - 2;
+	if (c->pmksa) {
+		put_unaligned_le16(1, p);
+		memcpy(p + 2, c->cand[c->cur].pmkid, PMKID_LEN);
+		p += 2 + PMKID_LEN;
+	}
+	return p;
 }
 
 /* The OS's elements for the association request, without one of the IDs we wrote ourselves (ours[n]): ours
@@ -943,10 +976,11 @@ static int mlme_send_assoc (struct mac_hw *mh)
 	u16 cap = CAP_ESS;
 	int n = 0, n_ours = 0, i;
 
+	mac_mlme_prepare_tx(mh, IEEE80211_STYPE_ASSOC_REQ);
 	for (i = 0; i < sb->n_bitrates && i < 32; i++)
 		if (b->rates & BIT(i))
 			rates[n++] = (u8)(sb->bitrates[i].bitrate / 5);
-	skb = mac_mlme_frame(mh, IEEE80211_STYPE_ASSOC_REQ, 4 + 2 + c->ssid_len + 2 + 8 + 2 + 32 + RSN_IE_LEN + 2 + 26 +
+	skb = mac_mlme_frame(mh, IEEE80211_STYPE_ASSOC_REQ, 4 + 2 + c->ssid_len + 2 + 8 + 2 + 32 + RSN_IE_PMKID_LEN + 2 + 26 +
 			 2 + WIDE_VHT_CAP_LEN + 3 + c->ie_len + 9, &start);
 	if (!skb)
 		return -ENOMEM;
@@ -1082,7 +1116,9 @@ static int mlme_check_target (struct mac_hw *mh, const struct mac_cand *cand)
 		return RTW_ASSOC_FAILURE;
 	}
 	c->mfp = mfp_ok && ap_mfpc;
-	pr_info("mac: connect: %pM: %s/CCMP%s", cand->bssid, c->auth == RTW_AUTH_SAE ? "WPA3-SAE" : "WPA2-PSK",
+	c->pmksa = c->auth == RTW_AUTH_SAE && cand->has_pmkid;
+	pr_info("mac: connect: %pM: %s/CCMP%s%s", cand->bssid, c->auth == RTW_AUTH_SAE ? "WPA3-SAE" : "WPA2-PSK",
+		c->pmksa ? " with a cached PMK" : "",
 		c->mfp ? (ap_mfpr ? ", management frame protection (required)" : ", management frame protection") : "");
 	return 0;
 }
@@ -1213,6 +1249,7 @@ static int mlme_prep (struct mac_hw *mh)
 	c->acked = false;
 	c->authed = false;
 	c->mfp = false;
+	c->pmksa = false;
 	c->comebacks = 0;
 	c->chan = mac_find_channel(hw->wiphy, cand->band, cand->channel);
 	sb = hw->wiphy->bands[cand->band];
@@ -1223,7 +1260,7 @@ static int mlme_prep (struct mac_hw *mh)
 	/* a client may answer a BSS it hears on a passive channel: NO_IR forbids initiating radiation, not answering
 	   (and a client does no radar detection) */
 	if ((c->chan->flags & (IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_RADAR)) &&
-	    !mac_bss_heard(cand->bssid, (u64)MLME_HEARD_MS * NSEC_PER_MSEC)) {
+	    !mac_bss_heard(cand->bssid, cand->band, cand->channel, (u64)MLME_HEARD_MS * NSEC_PER_MSEC)) {
 		pr_warn("mac: connect: %pM on passive channel %u not heard in the last %u s", cand->bssid,
 			cand->channel, MLME_HEARD_MS / 1000);
 		return RTW_ASSOC_NO_CHANNEL;
@@ -1269,7 +1306,7 @@ static int mlme_prep (struct mac_hw *mh)
 	bc->cqm_rssi_hyst = 0;
 	bc->nontransmitted = 0;
 	mlme_wmm_default(mh, true);
-	mh->ops->link_info_changed(hw, vif, bc, BSS_CHANGED_BSSID | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_BEACON_INT);
+	mac_drv_link_info_changed(mh, vif, bc, BSS_CHANGED_BSSID | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_BEACON_INT);
 
 	/* the AP's station: on the list first, then the driver (sta_info_insert) */
 	ms = mac_sta_alloc(mh, mh->sta_vif, cand->bssid);
@@ -1315,8 +1352,8 @@ static void mlme_assoc_success (struct mac_hw *mh, const u8 *frame, unsigned int
 		mlme_wmm_default(mh, false);
 	vif->cfg.assoc = true;
 	vif->cfg.aid = aid;
-	mh->ops->vif_cfg_changed(hw, vif, BSS_CHANGED_ASSOC);
-	mh->ops->link_info_changed(hw, vif, &vif->bss_conf, BSS_CHANGED_QOS | BSS_CHANGED_ERP_CTS_PROT |
+	mac_drv_vif_cfg_changed(mh, vif, BSS_CHANGED_ASSOC);
+	mac_drv_link_info_changed(mh, vif, &vif->bss_conf, BSS_CHANGED_QOS | BSS_CHANGED_ERP_CTS_PROT |
 				   BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT | BSS_CHANGED_HT |
 				   BSS_CHANGED_BEACON_INFO);
 
@@ -1344,6 +1381,7 @@ static void mlme_assoc_success (struct mac_hw *mh, const u8 *frame, unsigned int
 	c->info.rssi = (s8)(READ_ONCE(c->rssi_x16) / 16);
 	c->link_rssi = c->info.rssi;
 	WRITE_ONCE(c->state, RTW_CONN_CONNECTED);
+	mac_bcn_mon_start(mh);
 	MAC_COUNT(connects);
 	pr_info("mac: connected to %pM, aid %u, channel %u, %s%s, %u stream%s%s, %s%s", c->bssid, aid, c->chan->hw_value,
 		wide_mode_str(c->info.phy), c->info.phy == RTW_PHY_LEGACY ? "" : c->info.width_mhz == 80 ? "80" :
@@ -1374,7 +1412,7 @@ static void mlme_start (struct mac_hw *mh)
 		return;
 	}
 	WRITE_ONCE(c->state, RTW_CONN_AUTH);
-	if (c->auth == RTW_AUTH_SAE)
+	if (c->auth == RTW_AUTH_SAE && !c->pmksa)
 		mac_sae_start(mh);      /* the OS gives the commit first */
 	else if (mlme_send_auth(mh))
 		mlme_attempt_failed(mh, RTW_ASSOC_FAILURE, 0);
@@ -1387,7 +1425,7 @@ static void mlme_retry (struct mac_hw *mh)
 	bool auth = c->state == RTW_CONN_AUTH;
 	int ret;
 
-	if (auth && c->auth == RTW_AUTH_SAE) {
+	if (auth && c->auth == RTW_AUTH_SAE && !c->pmksa) {
 		mac_sae_retry(mh);      /* SAE has steps of its own */
 		return;
 	}
@@ -1571,7 +1609,7 @@ static void mlme_rx (struct mac_hw *mh, struct sk_buff *skb)
 		/* algorithm, transaction sequence, status */
 		if (c->state != RTW_CONN_AUTH || len < MAC_HDR_LEN + 6)
 			break;
-		if (c->auth == RTW_AUTH_SAE) {
+		if (c->auth == RTW_AUTH_SAE && !c->pmksa) {
 			mac_sae_rx(mh, f, len);
 			break;
 		}
@@ -1652,6 +1690,66 @@ void mac_mlme_tx_status (struct mac_hw *mh, enum mac_txt txt, bool acked)
 	c->txs_new = true;
 	spin_unlock_bh(&c->txs_lock);
 	wiphy_work_queue(mh->hw.wiphy, &c->work);
+}
+
+/*
+ * rtw88win: beacon monitoring for a driver without a firmware beacon filter (rtw88 on the 8821C: firmware feature
+ * 0x7, no BCN_FILTER, so it never sets IEEE80211_VIF_BEACON_FILTER). Like mac80211's ieee80211_sta_monitor_work:
+ * after IEEE80211_BEACON_LOSS_COUNT (7) beacon intervals without a beacon from the BSS, at least 2 s, the same
+ * beacon-loss handling runs as for a firmware report (Null frames to the AP, then a connection loss). Paused while
+ * a scan is off the channel; the scan's end restarts the count.
+ */
+#define BCN_MON_PERIOD_MS               1000
+#define BCN_MON_LOSS_COUNT              7
+#define BCN_MON_MIN_MS                  2000
+
+static void bcn_mon_work (struct wiphy *wiphy, struct wiphy_work *w)
+{
+	struct mac_hw *mh = container_of(w, struct mac_hw, bcn_mon_work.work);
+	struct ieee80211_vif *vif;
+	u64 now = ktime_get_ns(), limit_ns;
+	u32 bi;
+
+	(void)wiphy;
+	if (READ_ONCE(mh->conn.state) != RTW_CONN_CONNECTED || !mh->sta_vif)
+		return;
+	vif = &mh->sta_vif->vif;
+	if (vif->driver_flags & IEEE80211_VIF_BEACON_FILTER)
+		return;                 /* the driver reports beacon loss itself */
+	bi = vif->bss_conf.beacon_int ? vif->bss_conf.beacon_int : 100;
+	limit_ns = max_t(u64, (u64)BCN_MON_LOSS_COUNT * bi * 1024 * 1000, (u64)BCN_MON_MIN_MS * NSEC_PER_MSEC);
+	if (mh->scanning)
+		WRITE_ONCE(mh->last_bcn_ns, now);
+	else if (now - READ_ONCE(mh->last_bcn_ns) > limit_ns &&
+		 !test_bit(MAC_CONN_F_BEACON_LOSS, &mh->conn.flags)) {
+		pr_info("mac: no beacon from %pM for %llu ms", mh->conn.bssid,
+			(now - READ_ONCE(mh->last_bcn_ns)) / NSEC_PER_MSEC);
+		WRITE_ONCE(mh->last_bcn_ns, now);
+		linuxkpi_ieee80211_beacon_loss(vif);
+	}
+	wiphy_delayed_work_queue(mh->hw.wiphy, &mh->bcn_mon_work, msecs_to_jiffies(BCN_MON_PERIOD_MS));
+}
+
+void mac_bcn_mon_init (struct mac_hw *mh)
+{
+	wiphy_delayed_work_init(&mh->bcn_mon_work, bcn_mon_work);
+}
+
+void mac_bcn_mon_start (struct mac_hw *mh)
+{
+	WRITE_ONCE(mh->last_bcn_ns, ktime_get_ns());
+	wiphy_delayed_work_queue(mh->hw.wiphy, &mh->bcn_mon_work, msecs_to_jiffies(BCN_MON_PERIOD_MS));
+}
+
+void mac_bcn_mon_stop (struct mac_hw *mh)
+{
+	wiphy_delayed_work_cancel(mh->hw.wiphy, &mh->bcn_mon_work);
+}
+
+/* a beacon of the BSS (rx.c, any context) */
+void mac_bcn_mon_beacon (struct mac_hw *mh)
+{
+	WRITE_ONCE(mh->last_bcn_ns, ktime_get_ns());
 }
 
 /* beacon loss reported by rtw89's firmware beacon filter: probe the AP with Null frames (mlme.c
@@ -1854,6 +1952,7 @@ void mac_mlme_stop (struct mac_hw *mh)
 	mac_sae_reset(mh);
 	wiphy_work_cancel(mh->hw.wiphy, &c->work);
 	mlme_disarm(mh);
+	mac_bcn_mon_stop(mh);
 	skb_queue_purge(&c->rxq);
 	c->event_fn = NULL;
 	c->event_ctx = NULL;
@@ -1957,6 +2056,8 @@ int rtw_linux_connect (const struct rtw_connect_req *req, rtw_conn_event_fn fn, 
 		cand->band = req->cands[i].band;
 		cand->channel = req->cands[i].channel;
 		cand->body_len = req->cands[i].body_len;
+		cand->has_pmkid = req->cands[i].has_pmkid;
+		memcpy(cand->pmkid, req->cands[i].pmkid, PMKID_LEN);
 	}
 	kfree(c->ies);
 	c->ies = NULL;

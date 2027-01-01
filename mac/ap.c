@@ -487,6 +487,7 @@ static int ap_tx_mgmt (struct mac_hw *mh, struct sk_buff *skb, struct mac_sta *m
 	skb->priority = 7;
 	skb_set_queue_mapping(skb, IEEE80211_AC_VO);
 	skb->mac_tag = MAC_SKB_AP | MAC_SKB_MGMT | cookie;
+	skb->tx_lost = mac_tx_lost;
 	atomic_inc(&ap->mgmt_inflight);
 	AP_COUNT(mgmt_tx);
 	ctl.sta = ms && ms->state != IEEE80211_STA_NOTEXIST ? &ms->sta : NULL;
@@ -1414,6 +1415,7 @@ static void ap_tx_hand (struct mac_hw *mh, struct mac_sta *ms, struct sk_buff *s
 		atomic_inc(&mh->ap.mgmt_inflight);
 	else
 		atomic_inc(&mh->ap.tx_inflight);
+	skb->tx_lost = mac_tx_lost;
 	mh->ops->tx(&mh->hw, &ctl, skb);        /* a failure comes back through free_txskb */
 }
 
@@ -2453,10 +2455,9 @@ int rtw_linux_ap_start (const struct rtw_ap_start *req, rtw_ap_event_fn fn, void
 		pr_err("mac: GO: drv start_ap failed: %d", ret);
 		goto err_ctx;
 	}
-	if (mh->ops->vif_cfg_changed)
-		mh->ops->vif_cfg_changed(&mh->hw, vif, BSS_CHANGED_SSID);
+	mac_drv_vif_cfg_changed(mh, vif, BSS_CHANGED_SSID);
 	WRITE_ONCE(ap->running, true);          /* beacon_get_tim and rx.c may look now */
-	mh->ops->link_info_changed(&mh->hw, vif, bc, BSS_CHANGED_BEACON_INT | BSS_CHANGED_BEACON_ENABLED |
+	mac_drv_link_info_changed(mh, vif, bc, BSS_CHANGED_BEACON_INT | BSS_CHANGED_BEACON_ENABLED |
 				   BSS_CHANGED_BEACON | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_ERP_SLOT |
 				   BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_CTS_PROT | BSS_CHANGED_HT | BSS_CHANGED_QOS);
 	mac_configure_filter(mh);               /* probe requests */
@@ -2594,7 +2595,7 @@ void mac_ap_stop_locked (struct mac_hw *mh, bool tx)
 		AP_COUNT(key_dels);
 	}
 	vif->bss_conf.enable_beacon = 0;
-	mh->ops->link_info_changed(hw, vif, &vif->bss_conf, BSS_CHANGED_BEACON_ENABLED);
+	mac_drv_link_info_changed(mh, vif, &vif->bss_conf, BSS_CHANGED_BEACON_ENABLED);
 	mh->ops->stop_ap(hw, vif, &vif->bss_conf);
 	if (cctx)
 		freed = mac_chanctx_release(mh, mv, cctx);
@@ -2702,7 +2703,7 @@ int rtw_linux_ap_set_ies (const uint8_t *beacon, uint32_t beacon_len, const uint
 	ap->beacon_ies_len = (u16)beacon_len;
 	ap->presp_ies_len = (u16)presp_len;
 	if (ap->running && !READ_ONCE(mh->restarting))
-		mh->ops->link_info_changed(&mh->hw, &ap->vif->vif, &ap->vif->vif.bss_conf, BSS_CHANGED_BEACON);
+		mac_drv_link_info_changed(mh, &ap->vif->vif, &ap->vif->vif.bss_conf, BSS_CHANGED_BEACON);
 	wiphy_unlock(mh->hw.wiphy);
 	kfree(b);
 	kfree(p);

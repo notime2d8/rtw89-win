@@ -51,7 +51,8 @@ static u32 recalc_idle (struct mac_hw *mh, bool force_active)
 {
 	struct ieee80211_hw *hw = &mh->hw;
 
-	if (force_active || !list_empty(&mh->chanctx_list)) {
+	/* rtw88win: a software scan keeps the device busy, as in mac80211 (it leaves inactive power save) */
+	if (force_active || !list_empty(&mh->chanctx_list) || (mh->scanning && mh->sw_scan)) {
 		if (!(hw->conf.flags & IEEE80211_CONF_IDLE))
 			return 0;
 		hw->conf.flags &= ~IEEE80211_CONF_IDLE;
@@ -66,12 +67,52 @@ static u32 recalc_idle (struct mac_hw *mh, bool force_active)
 	return IEEE80211_CONF_CHANGE_IDLE;
 }
 
-void mac_recalc_idle (struct mac_hw *mh)
-{
-	u32 changed = recalc_idle(mh, false);
+/*
+ * rtw88win: for a driver whose idle is inactive power save with a full power-up (rtw88: firmware download over
+ * SDIO each time), going idle waits MAC_IDLE_DELAY_MS after the last activity: back-to-back scans (Wlansvc sends
+ * several when the network list opens) and a cancelled scan do not each pay a power cycle. Becoming busy is
+ * immediate, as in mac80211.
+ */
+#define MAC_IDLE_DELAY_MS               5000
 
+static bool idle_now (struct mac_hw *mh)
+{
+	return list_empty(&mh->chanctx_list) && !(mh->scanning && mh->sw_scan);
+}
+
+static void idle_work (struct wiphy *wiphy, struct wiphy_work *w)
+{
+	struct mac_hw *mh = container_of(w, struct mac_hw, idle_work.work);
+	u32 changed;
+
+	(void)wiphy;
+	if (!mh->started || !idle_now(mh))
+		return;
+	changed = recalc_idle(mh, false);
 	if (changed)
 		drv_config(mh, changed);
+}
+
+void mac_recalc_idle (struct mac_hw *mh)
+{
+	struct ieee80211_hw *hw = &mh->hw;
+	u32 changed;
+
+	if (mac_drv_chanctx_emulated(mh) && mh->started) {
+		if (idle_now(mh) && !(hw->conf.flags & IEEE80211_CONF_IDLE)) {
+			wiphy_delayed_work_queue(hw->wiphy, &mh->idle_work, msecs_to_jiffies(MAC_IDLE_DELAY_MS));
+			return;
+		}
+		wiphy_delayed_work_cancel(hw->wiphy, &mh->idle_work);
+	}
+	changed = recalc_idle(mh, false);
+	if (changed)
+		drv_config(mh, changed);
+}
+
+void mac_idle_init (struct mac_hw *mh)
+{
+	wiphy_delayed_work_init(&mh->idle_work, idle_work);
 }
 
 /* main.c ieee80211_configure_filter(): listening needs beacons and probe responses of every BSS */
@@ -189,7 +230,7 @@ static int chanctx_share (struct mac_hw *mh, struct mac_vif *mv, const struct cf
 	if (!mh->ap.vif || ctx->users <= 0 || ctx->conf.def.chan != chan || vif->bss_conf.chanctx_conf)
 		return -EBUSY;
 	vif->bss_conf.chanreq.oper = *def;
-	ret = mh->ops->assign_vif_chanctx(hw, vif, &vif->bss_conf, &ctx->conf);
+	ret = mac_drv_assign_vif_chanctx(mh, vif, &ctx->conf);
 	if (ret) {
 		pr_err("mac: drv assign_vif_chanctx (shared) failed: %d", ret);
 		memset(&vif->bss_conf.chanreq, 0, sizeof(vif->bss_conf.chanreq));
@@ -198,8 +239,7 @@ static int chanctx_share (struct mac_hw *mh, struct mac_vif *mv, const struct cf
 	rcu_assign_pointer(vif->bss_conf.chanctx_conf, &ctx->conf);
 	ctx->users++;
 	vif->cfg.idle = false;
-	if (mh->ops->vif_cfg_changed)
-		mh->ops->vif_cfg_changed(hw, vif, BSS_CHANGED_IDLE);
+	mac_drv_vif_cfg_changed(mh, vif, BSS_CHANGED_IDLE);
 	pr_info("mac: channel %u shared by %u interfaces (context %u MHz, this interface %u MHz)", chan->hw_value,
 		ctx->users, cfg80211_chandef_get_width(&ctx->conf.def), cfg80211_chandef_get_width(def));
 	return 0;
@@ -230,8 +270,7 @@ int mac_chanctx_use_def (struct mac_hw *mh, struct mac_vif *mv, const struct cfg
 
 	lockdep_assert_wiphy(hw->wiphy);
 	*out = NULL;
-	if (mh->ops->add_chanctx == ieee80211_emulate_add_chanctx || !mh->ops->assign_vif_chanctx)
-		return -EOPNOTSUPP;
+	/* rtw88win: a driver that emulates contexts (rtw88) gets the channel through config() (drv.c) */
 	if (!list_empty(&mh->chanctx_list)) {
 		ctx = list_first_entry(&mh->chanctx_list, struct mac_chanctx, list);
 		ret = chanctx_share(mh, mv, def, ctx);
@@ -263,7 +302,7 @@ int mac_chanctx_use_def (struct mac_hw *mh, struct mac_vif *mv, const struct cfg
 	list_add_tail_rcu(&ctx->list, &mh->chanctx_list);
 
 	/* ieee80211_assign_link_chanctx() */
-	ret = mh->ops->assign_vif_chanctx(hw, vif, &vif->bss_conf, &ctx->conf);
+	ret = mac_drv_assign_vif_chanctx(mh, vif, &ctx->conf);
 	if (ret) {
 		pr_err("mac: drv assign_vif_chanctx failed: %d", ret);
 		list_del_rcu(&ctx->list);
@@ -272,8 +311,7 @@ int mac_chanctx_use_def (struct mac_hw *mh, struct mac_vif *mv, const struct cfg
 	}
 	rcu_assign_pointer(vif->bss_conf.chanctx_conf, &ctx->conf);
 	vif->cfg.idle = false;
-	if (mh->ops->vif_cfg_changed)
-		mh->ops->vif_cfg_changed(hw, vif, BSS_CHANGED_IDLE);
+	mac_drv_vif_cfg_changed(mh, vif, BSS_CHANGED_IDLE);
 	*out = ctx;
 	return 0;
 
@@ -294,12 +332,11 @@ bool mac_chanctx_release (struct mac_hw *mh, struct mac_vif *mv, struct mac_chan
 	struct ieee80211_vif *vif = &mv->vif;
 
 	lockdep_assert_wiphy(hw->wiphy);
-	mh->ops->unassign_vif_chanctx(hw, vif, &vif->bss_conf, &ctx->conf);
+	mac_drv_unassign_vif_chanctx(mh, vif, &ctx->conf);
 	rcu_assign_pointer(vif->bss_conf.chanctx_conf, NULL);
 	memset(&vif->bss_conf.chanreq, 0, sizeof(vif->bss_conf.chanreq));
 	vif->cfg.idle = true;
-	if (mh->ops->vif_cfg_changed)
-		mh->ops->vif_cfg_changed(hw, vif, BSS_CHANGED_IDLE);
+	mac_drv_vif_cfg_changed(mh, vif, BSS_CHANGED_IDLE);
 	if (--ctx->users > 0)
 		return false;
 
@@ -359,6 +396,7 @@ static struct mac_vif *stop_locked (struct mac_hw *mh, struct mac_chanctx **ctx)
 		mh->ops->remove_interface(hw, &mv->vif);
 		mh->sta_vif = NULL;
 	}
+	wiphy_delayed_work_cancel(hw->wiphy, &mh->idle_work);       /* rtw88win: deferred idle (mac_recalc_idle) */
 	mh->ops->stop(hw, false);
 	mh->started = false;
 	mh->filter_flags = 0;
@@ -467,8 +505,9 @@ int rtw_linux_monitor (uint32_t channel)
 /* ---- hardware restart (rtw89 SER level 2) ---- */
 /* rtw89's firmware CPU-exception trigger, for the diagnostic IOCTL_RTW_SER (fw.c; linked into rtw89hal.lib). The
    mac layer passes rtw89's device, which is hw->priv. */
+/* rtw88win: rtw88 has no firmware CPU-exception trigger; IOCTL_RTW_SER answers -EOPNOTSUPP */
 struct rtw89_dev;
-extern int rtw89_fw_h2c_trigger_cpu_exception (struct rtw89_dev *rtwdev);
+static int rtw89_fw_h2c_trigger_cpu_exception (struct rtw89_dev *rtwdev) { (void)rtwdev; return -EOPNOTSUPP; }
 
 void mac_restart_init (struct mac_hw *mh);      /* forward (defined after mac_restart_work) */
 
@@ -634,11 +673,27 @@ void linuxkpi_ieee80211_iterate_interfaces (struct ieee80211_hw *hw, enum ieee80
 	mac_read_unlock(mh);
 }
 
+/* for_each_active_interface(), with wiphy->mtx held */
+struct ieee80211_vif *__ieee80211_iterate_active_interfaces (struct ieee80211_hw *hw, struct ieee80211_vif *prev)
+{
+	struct mac_hw *mh = mac_hw(hw);
+	struct mac_vif *mv;
+
+	if (!prev) {
+		mv = list_first_entry_or_null(&mh->vif_list, struct mac_vif, list);
+	} else {
+		mv = list_next_entry(container_of(prev, struct mac_vif, vif), list);
+		if (list_entry_is_head(mv, &mh->vif_list, list))
+			mv = NULL;
+	}
+	return mv ? &mv->vif : NULL;
+}
+
 /* A station is on the list before the driver knows it (mlme.c, like sta_info_insert()); mac80211's iterators and
    ieee80211_find_sta() skip such ones (sta->uploaded), so the driver never sees its zeroed private part. */
 static bool sta_uploaded (const struct mac_sta *ms)
 {
-	return READ_ONCE(ms->state) != IEEE80211_STA_NOTEXIST;
+	return mac_drv_sta_known(ms->mv->mh, READ_ONCE(ms->state));
 }
 
 void linuxkpi_ieee80211_iterate_stations_atomic (struct ieee80211_hw *hw,

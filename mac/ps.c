@@ -65,7 +65,7 @@ static void ps_set (struct mac_hw *mh, bool on, const char *why)
 		mh->ps_on_ns = 0;
 	}
 	ps_changes++;
-	mh->ops->vif_cfg_changed(&mh->hw, vif, BSS_CHANGED_PS);
+	mac_drv_vif_cfg_changed(mh, vif, BSS_CHANGED_PS);
 	pr_info("mac: power save %s (%s)", on ? "on" : "off", why);
 }
 
@@ -113,7 +113,7 @@ void mac_ps_restart (struct mac_hw *mh)
 		mh->ps_on_ns = 0;
 	}
 	mh->sta_vif->vif.cfg.ps = false;
-	mh->ops->vif_cfg_changed(&mh->hw, &mh->sta_vif->vif, BSS_CHANGED_PS);
+	mac_drv_vif_cfg_changed(mh, &mh->sta_vif->vif, BSS_CHANGED_PS);
 }
 
 /* A beacon of the BSS (rx.c, NAPI thread): the first one may allow power save (mac80211 have_beacon) */

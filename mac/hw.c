@@ -21,13 +21,13 @@ struct mac_hw *mac_the_hw;
 /* cfg80211 requests come from WiFiCx (driver\), not from nl80211, so the wiphy has no cfg80211 ops. */
 static const struct cfg80211_ops mac_cfg_ops;
 
-int rtw_mac_init (void)
+int rtw_maclayer_init (void)
 {
 	mac_wiphy_wq = alloc_ordered_workqueue("wiphy", 0);
 	return mac_wiphy_wq ? 0 : -ENOMEM;
 }
 
-void rtw_mac_exit (void)
+void rtw_maclayer_exit (void)
 {
 	destroy_workqueue(mac_wiphy_wq);
 	mac_wiphy_wq = NULL;
@@ -147,6 +147,17 @@ struct wiphy *linuxkpi_wiphy_new (const struct cfg80211_ops *ops, size_t priv_le
 
 int linuxkpi_80211_wiphy_register (struct wiphy *wiphy)
 {
+	/* cfg80211 wiphy_register(): every channel names its band. rtw89's tables do so themselves, rtw88's leave it to
+	   the registration: at 0, a 5 GHz channel counts as 2.4 GHz (its rates in the association request, the width) */
+	for (int band = 0; band < NUM_NL80211_BANDS; band++) {
+		struct ieee80211_supported_band *sb = wiphy->bands[band];
+
+		if (!sb)
+			continue;
+		sb->band = band;
+		for (int i = 0; i < sb->n_channels; i++)
+			sb->channels[i].band = band;
+	}
 	mac_wiphy(wiphy)->registered = true;
 	return 0;
 }
@@ -190,6 +201,7 @@ struct ieee80211_hw *linuxkpi_ieee80211_alloc_hw (size_t priv_len, const struct 
 	spin_lock_init(&mh->rx_lock);
 	mac_restart_init(mh);
 	mac_scan_init(mh);
+	mac_idle_init(mh);
 	mac_tx_init(mh);
 	mac_rx_init(mh);
 	mac_mlme_init(mh);
@@ -253,6 +265,23 @@ int linuxkpi_ieee80211_ifattach (struct ieee80211_hw *hw)
 	/* like wiphy_regulatory_register(): the world rules (from wireless-regdb, reg.c), then the driver's notifier
 	   sees them (rtw89 picks its world TX power tables there) */
 	mac_reg_register(mh);
+
+	/* ieee80211_register_hw(): the default operating channel (the first usable one, 20 MHz no-HT), which a driver
+	   without real channel contexts (rtw88win: rtw88) programs from hw->conf when it leaves idle */
+	if (!hw->conf.chandef.chan) {
+		struct ieee80211_supported_band *sb;
+		int band, i;
+
+		for (band = 0; band < NUM_NL80211_BANDS && !hw->conf.chandef.chan; band++) {
+			sb = wiphy->bands[band];
+			for (i = 0; sb && i < sb->n_channels; i++) {
+				if (!(sb->channels[i].flags & IEEE80211_CHAN_DISABLED)) {
+					cfg80211_chandef_create(&hw->conf.chandef, &sb->channels[i], NL80211_CHAN_NO_HT);
+					break;
+				}
+			}
+		}
+	}
 
 	mac_the_hw = mh;
 	mac_state_set(RTW_STATE_PROBED, true);
