@@ -9,6 +9,7 @@
 
 #include <ntddk.h>
 #include <wdf.h>
+#include <ntddsd.h>
 
 EXTERN_C_START
 
@@ -42,8 +43,21 @@ typedef struct _RTW_DEVICE {
   PKINTERRUPT                      Interrupt;
   KDPC                             IsrDpc;
   PDMA_ADAPTER                     Dma;
+  // rtw88win: the SDIO function on the SD bus (sdio.c)
+  SDBUS_INTERFACE_STANDARD         Sd;
+  BOOLEAN                          SdOpen;
+  UCHAR                            SdFunction;
+  UCHAR                            SdBusWidth;
+  ULONG                            SdClock;
+  USHORT                           SdHostBlock;
+  USHORT                           SdFnBlock;
+  USHORT                           SdVendor;
+  USHORT                           SdDeviceId;
+  PUCHAR                           SdBounce;     // 512 bytes, non-paged, for CMD53 up to 512 bytes
+  FAST_MUTEX                       SdBounceLock;
   // the guard against crash loops (driver.c)
   BOOLEAN                          GuardPending; // WiFiCx, but ArmRunning = 1 is written in PrepareHardware (early boot)
+  WDFTIMER                         GuardTimer;   // ends the guard's session once it has run for a while
   BOOLEAN                          Guarded;      // diagnostic mode because the guard tripped
   // the power plan's wireless adapter power saving mode (driver.c), between PrepareHardware and ReleaseHardware
   PVOID                            PowerSetting;
@@ -105,6 +119,14 @@ RtwHwRead32Checked (
   _In_ PRTW_DEVICE  Dev,
   _In_ ULONG        Offset,
   _Out_ ULONG       *Value
+  );
+
+/* sdio.c (rtw88win): fills what compat\glue.c's SDIO probe needs */
+struct rtw_sdio_info;
+VOID
+RtwSdioFillInfo (
+  _In_ PRTW_DEVICE              Dev,
+  _Out_ struct rtw_sdio_info    *Info
   );
 
 /* diag.c */

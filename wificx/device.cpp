@@ -7,9 +7,10 @@
  * EvtDevicePrepareHardware; the station adapter when WiFiCx asks for it (adapter.cpp).
  * Capabilities: what rtw89 registered after the world regulatory rules, up to VHT; 20 MHz channels on 2.4 GHz, on
  * 5 GHz the widths up to Parameters\Bandwidth (20/40/80 MHz). Security: open and WPA2-PSK/CCMP; with Parameters\Pmf 1
- * or 2 (default 0) and the crypto self-tests passed, also management frame protection (MFPCapable, BIP-CMAC-128 as
+ * or 2 (default 2) and the crypto self-tests passed, also management frame protection (MFPCapable, BIP-CMAC-128 as
  * group management cipher) and with Pmf 2 WPA3-SAE (SAEAuthenticationSupported, AKM 00-0F-AC:8), like the WiFiCx
- * sample's wifihal.cpp.
+ * sample's wifihal.cpp. The AKM list needs WiFiCx 1.1; a WiFiCx 1.0 build (Windows 11 22631) reports SAE without it,
+ * as the Vita Pro's driver does. If the OS refuses the capabilities with SAE, they are reported again without it.
  * With Parameters\WifiDirect on, also the Wi-Fi Direct capabilities (wfd.cpp); release and power down stop a GO.
  */
 #include "wifi.h"
@@ -60,13 +61,15 @@ ReportCapabilities (
   WDI_PHY_TYPE                BandPhys[2][3];
   DOT11_AUTH_CIPHER_PAIR      Unicast[3];
   DOT11_AUTH_CIPHER_PAIR      MgmtCast[3];
+#if WIFI_VERSION_MINOR >= 1
   RSNA_AKM_SUITE              Akms[2];
+  ULONG                       NumAkms;
+#endif
   WDI_CHANNEL_MAPPING_ENTRY   *Chans;
   WIFI_PHY_INFO               *Phys;
   struct rtw_radio_info       Radio;
   ULONG                       NumUnicast;
   ULONG                       NumMgmtCast;
-  ULONG                       NumAkms;
   ULONG                       NumBands;
   ULONG                       NumPhys;
   ULONG                       Pmf;
@@ -103,7 +106,7 @@ ReportCapabilities (
     goto Exit;
   }
 
-  // open, WPA2-PSK and WPA3-SAE with CCMP; group management frames protected with BIP-CMAC-128 under MFP
+  // open, WPA2-PSK and WPA3-SAE with CCMP; group management frames use BIP-CMAC-128 under MFP.
   NumUnicast                          = 0;
   Unicast[NumUnicast].AuthAlgoId      = DOT11_AUTH_ALGO_80211_OPEN;
   Unicast[NumUnicast++].CipherAlgoId  = DOT11_CIPHER_ALGO_NONE;
@@ -112,19 +115,23 @@ ReportCapabilities (
   NumMgmtCast                         = 0;
   MgmtCast[NumMgmtCast].AuthAlgoId    = DOT11_AUTH_ALGO_80211_OPEN;
   MgmtCast[NumMgmtCast++].CipherAlgoId = DOT11_CIPHER_ALGO_NONE;
-  NumAkms                             = 0;
-  Akms[NumAkms++]                     = rsna_akm_psk;
   if (Pmf != RTW_PMF_OFF) {
     MgmtCast[NumMgmtCast].AuthAlgoId    = DOT11_AUTH_ALGO_RSNA_PSK;
     MgmtCast[NumMgmtCast++].CipherAlgoId = DOT11_CIPHER_ALGO_BIP;
   }
 
+#if WIFI_VERSION_MINOR >= 1
+  NumAkms         = 0;
+  Akms[NumAkms++] = rsna_akm_psk;
+#endif
   if (Pmf == RTW_PMF_SAE) {
     Unicast[NumUnicast].AuthAlgoId      = DOT11_AUTH_ALGO_WPA3_SAE;
     Unicast[NumUnicast++].CipherAlgoId  = DOT11_CIPHER_ALGO_CCMP;
     MgmtCast[NumMgmtCast].AuthAlgoId    = DOT11_AUTH_ALGO_WPA3_SAE;
     MgmtCast[NumMgmtCast++].CipherAlgoId = DOT11_CIPHER_ALGO_BIP;
+#if WIFI_VERSION_MINOR >= 1
     Akms[NumAkms++]                     = rsna_akm_sae_pmk256;
+#endif
   }
 
   WIFI_STATION_CAPABILITIES_INIT (&StaCaps);
@@ -148,8 +155,10 @@ ReportCapabilities (
   StaCaps.MulticastDataAlgorithmsList         = Unicast;
   StaCaps.NumSupportedMulticastMgmtAlgorithms = NumMgmtCast;
   StaCaps.MulticastMgmtAlgorithmsList         = MgmtCast;
+#if WIFI_VERSION_MINOR >= 1
   StaCaps.NumAkmsSupported                    = NumAkms;
   StaCaps.AkmsList                            = Akms;
+#endif
   Status = WifiDeviceSetStationCapabilities (W->Device, &StaCaps);
   if (!NT_SUCCESS (Status)) {
     RtwLog ("WiFiCx: WifiDeviceSetStationCapabilities failed 0x%08x", Status);
@@ -205,7 +214,8 @@ ReportCapabilities (
     NumBands++;
   }
 
-  WIFI_BAND_CAPABILITIES_INIT (&BandCaps);
+  RtlZeroMemory (&BandCaps, sizeof (BandCaps));
+  BandCaps.Size = sizeof (BandCaps);
   BandCaps.NumBands     = NumBands;
   BandCaps.BandInfoList = Bands;
   Status = WifiDeviceSetBandCapabilities (W->Device, &BandCaps);
@@ -234,7 +244,8 @@ ReportCapabilities (
     FillPhy (&Phys[NumPhys++], WDI_PHY_TYPE_VHT, C->rates[1], C->n_rates[1], FALSE);
   }
 
-  WIFI_PHY_CAPABILITIES_INIT (&PhyCaps);
+  RtlZeroMemory (&PhyCaps, sizeof (PhyCaps));
+  PhyCaps.Size = sizeof (PhyCaps);
   PhyCaps.NumPhyTypes = NumPhys;
   PhyCaps.PhyInfoList = Phys;
   Status = WifiDeviceSetPhyCapabilities (W->Device, &PhyCaps);
@@ -428,6 +439,12 @@ RtwWifiPrepareHardware (
   } else {
     Ret    = rtw_linux_get_caps (W->Caps);
     Status = (Ret == 0) ? ReportCapabilities (W) : STATUS_DEVICE_NOT_READY;
+    if (!NT_SUCCESS (Status) && (Ret == 0) && (rtw_linux_get_pmf () == RTW_PMF_SAE)) {
+      RtwLog ("WiFiCx: capabilities with WPA3-SAE refused (0x%08x); again without", Status);
+      (VOID)rtw_linux_set_pmf (RTW_PMF_OFF);
+      Status = ReportCapabilities (W);
+    }
+
     if (NT_SUCCESS (Status)) {
       W->HwReady     = TRUE;
       W->Started     = FALSE;
